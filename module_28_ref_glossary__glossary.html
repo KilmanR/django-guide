@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Словарь терминов Django и DRF — django-guide</title>
+<meta name="description" content="django-guide · Словарь терминов Django и DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Словарь терминов Django и DRF, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Словарь терминов Django и DRF — django-guide">
+<meta property="og:description" content="django-guide · Словарь терминов Django и DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Словарь терминов Django и DRF</span></nav><h1>Словарь терминов Django и DRF</h1>
+<p>Короткие определения терминов, которые встречаются в курсе и в справочнике.<br>Для каждого термина — 1–2 предложения и, где полезно, мини-пример.</p>
+<h2>Основы веба</h2>
+<ul><li><strong>API</strong> — интерфейс, через который программы общаются друг с другом. В вебе чаще всего HTTP API: клиент шлёт запрос, сервер возвращает данные.</li><li><strong>REST</strong> — архитектурный стиль API: ресурсы адресуются URL, действия выражаются HTTP-методами, ответы обычно в JSON.</li><li><strong>Ресурс</strong> — сущность, к которой обращается API: сенсор, измерение, пользователь. В URL выглядит как <code>/api/sensors/</code>.</li><li><strong>Endpoint (эндпоинт)</strong> — конкретный URL + метод, например <code>GET /api/sensors/</code> или <code>POST /api/measurements/</code>.</li><li><strong>HTTP-метод</strong> — глагол запроса: <code>GET</code> (читать), <code>POST</code> (создать), <code>PUT</code> (заменить), <code>PATCH</code> (частично обновить), <code>DELETE</code> (удалить).</li><li><strong>CRUD</strong> — четыре базовые операции: Create, Read, Update, Delete.</li><li><strong>Идемпотентность</strong> — свойство метода давать одинаковый результат при повторе. <code>GET</code>, <code>PUT</code>, <code>DELETE</code> идемпотентны, <code>POST</code> — нет.</li><li><strong>Статус-код</strong> — число в ответе: <code>200</code> OK, <code>201</code> Created, <code>204</code> No Content, <code>400</code> Bad Request, <code>401</code> Unauthorized, <code>403</code> Forbidden, <code>404</code> Not Found, <code>500</code> Server Error.</li><li><strong>JSON</strong> — текстовый формат данных <code>{"name": "ESP32", "temperature": 21.5}</code>; основной формат обмена в DRF.</li><li><strong>Сериализация</strong> — превращение объекта Python/модели в данные для ответа (обычно dict → JSON).</li><li><strong>Десериализация</strong> — обратный процесс: JSON → проверенные данные → объект модели.</li></ul>
+<h2>Django</h2>
+<ul><li><strong>ORM</strong> — слой Django для работы с БД через Python-код вместо SQL: <code>Sensor.objects.filter(name="ESP32")</code>.</li><li><strong>Модель</strong> — Python-класс, описывающий таблицу БД; поля класса — колонки.</li><li><strong>Миграция</strong> — файл с изменениями схемы БД, создаётся <code>makemigrations</code> и применяется <code>migrate</code>.</li><li><strong>Миграция данных</strong> — миграция, которая меняет не схему, а сами данные (например, заполняет новое поле).</li><li><strong>QuerySet</strong> — «ленивый» запрос к БД; выполняется при итерации, <code>list()</code>, <code>len()</code>, срезе.</li><li><strong>pk</strong> — primary key, первичный ключ модели; по умолчанию поле <code>id</code>.</li><li><strong>slug</strong> — короткий человекочитаемый идентификатор для URL, например <code>esp32-kitchen</code>.</li><li><strong>View</strong> — функция или класс, обрабатывающий запрос и возвращающий ответ.</li><li><strong>FBV / CBV</strong> — function-based view и class-based view; CBV позволяют переиспользовать логику через наследование.</li><li><strong>Mixin</strong> — класс-«примесь» с готовым поведением, который подмешивается к view (например, <code>ListModelMixin</code>).</li><li><strong>Generics</strong> — готовые CBV в DRF: <code>ListAPIView</code>, <code>CreateAPIView</code>, <code>RetrieveUpdateAPIView</code> и т. п.</li><li><strong>Транзакция</strong> — группа операций БД, которая применяется целиком или откатывается целиком (<code>transaction.atomic</code>).</li><li><strong>Soft delete</strong> — «мягкое удаление»: вместо <code>DELETE</code> ставится флаг <code>is_deleted=True</code>, запись остаётся в БД.</li><li><strong>Фикстура</strong> — заранее подготовленные данные или объект для теста; в pytest — функция с <code>@pytest.fixture</code>.</li><li><strong>Mock</strong> — объект-заглушка, имитирующий зависимость (внешний API, отправку письма) в тестах.</li></ul>
+<h2>DRF</h2>
+<ul><li><strong>Сериализатор</strong> — класс DRF, который описывает поля, валидирует вход и формирует выход; <code>Serializer</code> или <code>ModelSerializer</code>.</li><li><strong>Поле сериализатора</strong> — описание одного поля: тип, <code>read_only</code>, <code>write_only</code>, <code>source</code>, <code>required</code>, <code>default</code>.</li><li><strong><code>read_only</code></strong> — поле только для чтения: клиент его не пришлёт, DRF не будет его валидировать на вход.</li><li><strong><code>write_only</code></strong> — поле только для записи: принимается, но не попадает в ответ (пароль, токен).</li><li><strong><code>source</code></strong> — откуда брать значение или куда его записать, если имя поля не совпадает с атрибутом модели.</li><li><strong>Вложенный сериализатор (nested)</strong> — сериализатор внутри другого; для чтения связей и для записи связанных объектов.</li><li><strong><code>SerializerMethodField</code></strong> — поле, значение которого вычисляет метод <code>get_&lt;field&gt;</code>; только для чтения.</li><li><strong><code>HyperlinkedModelSerializer</code></strong> — сериализатор, где вместо <code>id</code> используется ссылка <code>url</code> на объект.</li><li><strong><code>ListSerializer</code></strong> — сериализатор для списка объектов; создаётся автоматически при <code>many=True</code>.</li><li><strong><code>APIView</code></strong> — базовый класс DRF для ручной обработки запросов (<code>get</code>, <code>post</code>, ...).</li><li><strong><code>Request</code> / <code>Response</code></strong> — объекты DRF вместо <code>HttpRequest</code>/<code>HttpResponse</code>: удобный разбор данных и рендеринг.</li><li><strong><code>ViewSet</code></strong> — класс, объединяющий набор действий (<code>list</code>, <code>create</code>, <code>retrieve</code>, <code>update</code>, <code>destroy</code>).</li><li><strong>Router</strong> — объект, который сам генерирует URL для ViewSet (<code>DefaultRouter</code>, <code>SimpleRouter</code>).</li><li><strong><code>@action</code></strong> — декоратор для нестандартного действия ViewSet, например <code>POST /sensors/1/measure/</code>.</li><li><strong>Browsable API</strong> — HTML-интерфейс DRF в браузере для ручной проверки эндпоинтов.</li><li><strong>Pagination</strong> — постраничная выдача: <code>?page=2</code>, <code>limit</code>/<code>offset</code> или cursor.</li><li><strong>Filtering</strong> — фильтрация набора на сервере по query-параметрам (<code>?temperature__gte=20</code>).</li><li><strong>Ordering</strong> — сортировка (<code>?ordering=-created_at</code>).</li></ul>
+<h2>Безопасность</h2>
+<ul><li><strong>Аутентификация</strong> — «кто ты»: определение пользователя по сессии, токену или JWT.</li><li><strong>Авторизация (permissions)</strong> — «что тебе можно»: проверка прав на действие и на объект.</li><li><strong>SessionAuthentication</strong> — аутентификация через сессию Django; для unsafe-методов требует CSRF-токен.</li><li><strong>TokenAuthentication</strong> — аутентификация по токену в заголовке <code>Authorization: Token &lt;key&gt;</code>.</li><li><strong>JWT</strong> — подписанный токен с данными пользователя; в DRF обычно <code>djangorestframework-simplejwt</code>.</li><li><strong>Throttling</strong> — ограничение частоты запросов (rate limit), например 100 запросов в час.</li><li><strong>CORS</strong> — правила, какие сторонние домены могут обращаться к API из браузера (<code>django-cors-headers</code>).</li><li><strong>CSRF</strong> — защита от подделки запросов с чужих сайтов; нужна для сессионной аутентификации.</li><li><strong>XSS</strong> — внедрение чужого JavaScript в страницу; Django-шаблоны экранируют вывод по умолчанию.</li><li><strong>SQL-инъекция</strong> — внедрение SQL через входные данные; ORM и параметризованные запросы её предотвращают.</li></ul>
+<h2>Данные и производительность</h2>
+<ul><li><strong>N+1</strong> — проблема, когда на 1 основной запрос приходится N запросов к связанным объектам.</li><li><strong><code>select_related</code></strong> — JOIN для связей «один-к-одному» и «многие-к-одному»; убирает лишние запросы.</li><li><strong><code>prefetch_related</code></strong> — отдельный запрос для связей «многие-ко-многим» и обратных FK, затем склейка в Python.</li><li><strong>Индекс БД</strong> — ускоряет поиск и сортировку по колонке; задаётся <code>db_index=True</code> или в <code>Meta.indexes</code>.</li><li><strong>Coverage</strong> — процент кода, покрытого тестами; в pytest — плагин <code>pytest-cov</code>.</li></ul>
+<h2>Источники</h2>
+<ul><li><a href="https://docs.djangoproject.com/">Django documentation</a></li><li><a href="https://www.django-rest-framework.org/">Django REST Framework</a></li><li><a href="https://www.django-rest-framework.org/api-guide/serializers/">DRF: Serializers</a></li><li><a href="https://www.django-rest-framework.org/api-guide/viewsets/">DRF: Viewsets и routers</a></li><li><a href="https://pytest-django.readthedocs.io/">pytest-django</a></li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

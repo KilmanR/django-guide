@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разделение доступа в DRF — django-guide</title>
+<meta name="description" content="django-guide · Разделение доступа в DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Разделение доступа в DRF, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Разделение доступа в DRF — django-guide">
+<meta property="og:description" content="django-guide · Разделение доступа в DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Разделение доступа в DRF</span></nav><h1>Разделение доступа в DRF</h1>
+<h2>Введение</h2>
+<p>Django REST Framework (DRF) предоставляет мощные инструменты для управления доступом к API. Процесс проверки доступа в DRF проходит по цепочке: аутентификация → права → throttling. В этом разделе мы рассмотрим, как настроить аутентификацию, права доступа и throttling для различных сценариев.</p>
+<h2>Аутентификация</h2>
+<p>Аутентификация в DRF определяет, кто пользователь, и включает в себя следующие классы:</p>
+<ul><li><strong>SessionAuthentication</strong>: Использует стандартные сессии Django. Обычно используется вместе с CSRF для защиты от CSRF-атак.</li><li><strong>BasicAuthentication</strong>: Простая аутентификация по базовому HTTP-авторизации. Не рекомендуется для production-сред.</li><li><strong>TokenAuthentication</strong>: Использует токены для аутентификации. Токены можно генерировать и использовать для доступа к API.</li><li><strong>JWT (JSON Web Token)</strong>: Использует JWT для аутентификации. DRF предоставляет пакет <code>djangorestframework-simplejwt</code> для работы с JWT.</li></ul>
+<h3>Настройка TokenAuthentication</h3>
+<p><strong>settings.py</strong>:</p>
+<pre>INSTALLED_APPS = [
+    ...
+    'rest_framework',
+    'rest_framework.authtoken',
+]
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+    ],
+}</pre>
+<p><strong>urls.py</strong>:</p>
+<pre>from rest_framework.authtoken.views import obtain_auth_token
+from django.urls import path
+
+urlpatterns = [
+    ...
+    path('api-token-auth/', obtain_auth_token),
+]</pre>
+<h3>Настройка JWT</h3>
+<p>Установите пакет:</p>
+<pre>pip install djangorestframework-simplejwt</pre>
+<p><strong>settings.py</strong>:</p>
+<pre>REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+}</pre>
+<p><strong>urls.py</strong>:</p>
+<pre>from django.urls import path
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
+
+urlpatterns = [
+    ...
+    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+]</pre>
+<h2>Права доступа</h2>
+<p>Права доступа определяют, что пользователь может делать с ресурсами. DRF предоставляет следующие классы:</p>
+<ul><li><strong>AllowAny</strong>: Доступ разрешен всем.</li><li><strong>IsAuthenticated</strong>: Только аутентифицированные пользователи.</li><li><strong>IsAuthenticatedOrReadOnly</strong>: Аутентифицированные пользователи могут выполнять любые действия, а анонимные — только чтение.</li><li><strong>IsAdminUser</strong>: Только пользователи с правами администратора.</li><li><strong>DjangoModelPermissions</strong>: Права на основе разрешений Django.</li><li><strong>DjangoObjectPermissions</strong>: Права на уровне объекта.</li></ul>
+<p><strong>settings.py</strong>:</p>
+<pre>REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+}</pre>
+<h2>Разница между 401 Unauthorized и 403 Forbidden</h2>
+<ul><li><strong>401 Unauthorized</strong>: Пользователь не аутентифицирован. Необходимо предоставить учетные данные.</li><li><strong>403 Forbidden</strong>: Пользователь аутентифицирован, но у него нет прав на выполнение действия.</li></ul>
+<h2>Создание собственной permission</h2>
+<p>Для создания собственной permission-класса необходимо переопределить методы <code>has_permission</code> и <code>has_object_permission</code>.</p>
+<p><strong>permissions.py</strong>:</p>
+<pre>from rest_framework import permissions
+
+class IsOwnerOrReadOnly(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return obj.owner == request.user</pre>
+<p><strong>views.py</strong>:</p>
+<pre>from rest_framework import viewsets
+from .models import MyModel
+from .serializers import MyModelSerializer
+from .permissions import IsOwnerOrReadOnly
+
+class MyModelViewSet(viewsets.ModelViewSet):
+    queryset = MyModel.objects.all()
+    serializer_class = MyModelSerializer
+    permission_classes = [IsOwnerOrReadOnly]
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)</pre>
+<h2>Права на уровне объекта</h2>
+<p>Для ограничения доступа к объектам можно переопределить метод <code>get_queryset</code>.</p>
+<p><strong>views.py</strong>:</p>
+<pre>from rest_framework import viewsets
+from .models import MyModel
+from .serializers import MyModelSerializer
+from .permissions import IsOwnerOrReadOnly
+
+class MyModelViewSet(viewsets.ModelViewSet):
+    serializer_class = MyModelSerializer
+    permission_classes = [IsOwnerOrReadOnly]
+
+    def get_queryset(self):
+        return MyModel.objects.filter(owner=self.request.user)</pre>
+<h2>Права на отдельные действия ViewSet</h2>
+<p>Для настройки прав на отдельные действия можно использовать декоратор <code>@action</code>.</p>
+<p><strong>views.py</strong>:</p>
+<pre>from rest_framework import viewsets
+from .models import MyModel
+from .serializers import MyModelSerializer
+from .permissions import IsOwnerOrReadOnly
+
+class MyModelViewSet(viewsets.ModelViewSet):
+    queryset = MyModel.objects.all()
+    serializer_class = MyModelSerializer
+    permission_classes = [IsOwnerOrReadOnly]
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser])
+    def admin_action(self, request, pk=None):
+        # Логика для администратора
+        pass</pre>
+<h2>Throttling</h2>
+<p>Throttling ограничивает количество запросов, которые пользователь может сделать в определенное время.</p>
+<ul><li><strong>AnonRateThrottle</strong>: Ограничение для анонимных пользователей.</li><li><strong>UserRateThrottle</strong>: Ограничение для аутентифицированных пользователей.</li><li><strong>ScopedRateThrottle</strong>: Ограничение для конкретных действий.</li></ul>
+<p><strong>settings.py</strong>:</p>
+<pre>REST_FRAMEWORK = {
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle'
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '100/day',
+        'user': '1000/day'
+    }
+}</pre>
+<h2>Частые ошибки</h2>
+<p>1. <strong>Забыли permission</strong>: Убедитесь, что вы настроили <code>permission_classes</code> для ваших представлений.<br>2. <strong>403 вместо 401</strong>: Проверьте, правильно ли вы настроили аутентификацию и права доступа.<br>3. <strong>SessionAuthentication без CSRF</strong>: Убедитесь, что вы используете CSRF для защиты сессий.<br>4. <strong>Права только в has_permission</strong>: Не забывайте переопределять <code>has_object_permission</code> для прав на уровне объекта.<br>5. <strong>Утечка объектов через queryset</strong>: Убедитесь, что вы правильно ограничиваете доступ к объектам.</p>
+<h2>Чек-лист</h2>
+<p>1. Настройте <code>DEFAULT_AUTHENTICATION_CLASSES</code> в <code>settings.py</code>.<br>2. Настройте <code>DEFAULT_PERMISSION_CLASSES</code> в <code>settings.py</code>.<br>3. Используйте <code>@action</code> для настройки прав на отдельные действия.<br>4. Настройте throttling в <code>settings.py</code>.<br>5. Проверьте, правильно ли вы настроили аутентификацию и права доступа.</p>
+<h2>Источники</h2>
+<ul><li><a href="https://www.django-rest-framework.org/">Django REST Framework Documentation</a></li><li><a href="https://www.django-rest-framework.org/api-guide/authentication/">Authentication</a></li><li><a href="https://www.django-rest-framework.org/api-guide/permissions/">Permissions</a></li><li><a href="https://www.django-rest-framework.org/api-guide/throttling/">Throttling</a></li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

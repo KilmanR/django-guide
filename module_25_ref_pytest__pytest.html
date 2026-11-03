@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тестирование Django и DRF с Pytest — django-guide</title>
+<meta name="description" content="django-guide · Тестирование Django и DRF с Pytest — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Тестирование Django и DRF с Pytest, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Тестирование Django и DRF с Pytest — django-guide">
+<meta property="og:description" content="django-guide · Тестирование Django и DRF с Pytest — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Тестирование Django и DRF с Pytest</span></nav><h1>Тестирование Django и DRF с Pytest</h1>
+<h2>Введение</h2>
+<p>Pytest — это мощный инструмент для тестирования, который предлагает множество преимуществ по сравнению с встроенными в Django классами <code>TestCase</code> и <code>APITestCase</code>. Основные преимущества pytest включают:</p>
+<ul><li><strong>Фикстуры</strong>: позволяют создавать и управлять зависимостями тестов, что делает код более чистым и повторно используемым.</li><li><strong>Параметризация</strong>: позволяет легко создавать наборы тестов с разными входными данными, что упрощает тестирование различных сценариев.</li><li><strong>Лаконичность</strong>: тесты пишутся в виде функций, что делает код более читаемым и понятным.</li></ul>
+<h2>Установка</h2>
+<p>Для использования pytest с Django и DRF необходимо установить следующие пакеты:</p>
+<pre>pip install pytest pytest-django pytest-cov</pre>
+<p>Не забудьте добавить эти пакеты в <code>requirements.txt</code>:</p>
+<pre>pytest
+pytest-django
+pytest-cov</pre>
+<h2>Настройка</h2>
+<p>Для настройки pytest создайте файл <code>pytest.ini</code> в корне вашего проекта или добавьте секцию <code>[tool.pytest.ini_options]</code> в <code>pyproject.toml</code>:</p>
+<pre>[pytest]
+DJANGO_SETTINGS_MODULE = myproject.settings
+python_files = tests.py test_*.py *_tests.py
+addopts = --cov=myapp --cov-report=term-missing
+testpaths = myapp</pre>
+<h2>Маркеры</h2>
+<p>Pytest предоставляет несколько полезных маркеров для тестирования Django и DRF:</p>
+<ul><li><code>@pytest.mark.django_db</code>: указывает pytest, что тест требует доступа к базе данных.</li><li><code>transaction=True</code>: позволяет отключить использование транзакций для теста, что может быть полезно для тестирования поведения базы данных.</li><li><code>@pytest.mark.urls</code>: позволяет временно заменить конфигурацию URL для теста.</li><li><code>@pytest.mark.parametrize</code>: позволяет параметризовать тесты, передавая разные входные данные.</li></ul>
+<h2>Фикстуры</h2>
+<p>Pytest-django предоставляет несколько полезных фикстур:</p>
+<ul><li><code>client</code>: экземпляр Django <code>Client</code> для выполнения HTTP-запросов.</li><li><code>admin_client</code>: экземпляр Django <code>Client</code> с правами администратора.</li><li><code>settings</code>: позволяет временно изменить настройки Django.</li><li><code>django_user_model</code>: позволяет получить модель пользователя.</li></ul>
+<p>Кроме того, вы можете создать собственную фикстуру для работы с DRF <code>APIClient</code>:</p>
+<pre>import pytest
+from rest_framework.test import APIClient
+
+@pytest.fixture
+def api_client():
+    client = APIClient()
+    return client
+
+@pytest.fixture
+def user(django_user_model):
+    return django_user_model.objects.create_user(username='testuser', password='testpassword')
+
+@pytest.fixture
+def force_authenticate(api_client, user):
+    api_client.force_authenticate(user=user)
+    yield api_client
+    api_client.force_authenticate(user=None)</pre>
+<h2>Пример тестов CRUD API</h2>
+<p>Ниже приведены примеры тестов для CRUD API с использованием DRF и pytest:</p>
+<pre>import pytest
+from django.urls import reverse
+from myapp.models import MyModel
+
+@pytest.mark.django_db
+def test_list(api_client):
+    response = api_client.get(reverse('mymodel-list'))
+    assert response.status_code == 200
+    assert len(response.json()) == MyModel.objects.count()
+
+@pytest.mark.django_db
+def test_create(api_client):
+    data = {'name': 'Test'}
+    response = api_client.post(reverse('mymodel-list'), data)
+    assert response.status_code == 201
+    assert MyModel.objects.filter(name='Test').exists()
+
+@pytest.mark.django_db
+def test_update(api_client, mymodel_instance):
+    data = {'name': 'Updated'}
+    response = api_client.put(reverse('mymodel-detail', args=[mymodel_instance.id]), data)
+    assert response.status_code == 200
+    mymodel_instance.refresh_from_db()
+    assert mymodel_instance.name == 'Updated'
+
+@pytest.mark.django_db
+def test_delete(api_client, mymodel_instance):
+    response = api_client.delete(reverse('mymodel-detail', args=[mymodel_instance.id]))
+    assert response.status_code == 204
+    assert not MyModel.objects.filter(id=mymodel_instance.id).exists()</pre>
+<h2>Параметризация</h2>
+<p>Параметризация позволяет создавать наборы тестов с разными входными данными:</p>
+<pre>@pytest.mark.parametrize('data,expected_status', [
+    ({'name': 'Test'}, 201),
+    ({'name': ''}, 400),
+])
+@pytest.mark.django_db
+def test_create(api_client, data, expected_status):
+    response = api_client.post(reverse('mymodel-list'), data)
+    assert response.status_code == expected_status</pre>
+<h2>Моки и factory_boy</h2>
+<p>Для создания моков можно использовать модуль <code>unittest.mock</code>:</p>
+<pre>from unittest.mock import patch
+
+@pytest.mark.django_db
+def test_mock(api_client):
+    with patch('myapp.views.MyView.my_method') as mock_method:
+        mock_method.return_value = 'Mocked'
+        response = api_client.get(reverse('myview'))
+        assert response.json() == 'Mocked'</pre>
+<p><code>factory_boy</code> — это библиотека для создания фабрик моделей, что упрощает создание тестовых данных:</p>
+<pre>import factory
+from myapp.models import MyModel
+
+class MyModelFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = MyModel
+    name = 'Test'</pre>
+<h2>Запуск тестов</h2>
+<p>Для запуска тестов используйте следующие команды:</p>
+<ul><li>Все тесты: <code>pytest</code></li><li>Один файл: <code>pytest tests/test_mymodel.py</code></li><li>Один тест: <code>pytest tests/test_mymodel.py::test_create</code></li><li>По условию: <code>pytest -k "create or update"</code></li><li>Остановка на первом провале: <code>pytest -x</code></li><li>Подробный вывод: <code>pytest -v</code></li><li>Покрытие кода: <code>pytest --cov=myapp --cov-report=term-missing</code></li></ul>
+<h2>Частые ошибки</h2>
+<ul><li><strong>Нет django_db</strong>: убедитесь, что тест помечен <code>@pytest.mark.django_db</code>.</li><li><strong>БД не изолирована</strong>: используйте <code>@pytest.mark.django_db</code> для каждого теста, который взаимодействует с базой данных.</li><li><strong>Забыли DJANGO_SETTINGS_MODULE</strong>: убедитесь, что настройка <code>DJANGO_SETTINGS_MODULE</code> указана в <code>pytest.ini</code>.</li><li><strong>Тесты зависят от порядка</strong>: используйте фикстуры для создания и очистки тестовых данных.</li><li><strong>force_authenticate не сбрасывается</strong>: убедитесь, что <code>force_authenticate</code> сбрасывается в фикстуре.</li></ul>
+<h2>Чек-лист</h2>
+<ul><li>Установлены необходимые пакеты.</li><li>Настроены <code>pytest.ini</code> или <code>pyproject.toml</code>.</li><li>Используются маркеры для управления базой данных и URL.</li><li>Созданы фикстуры для работы с клиентами и пользователями.</li><li>Написаны тесты для CRUD API.</li><li>Использована параметризация для тестирования различных сценариев.</li><li>Созданы моки и фабрики для тестовых данных.</li><li>Тесты запускаются с помощью команд pytest.</li></ul>
+<h2>Источники</h2>
+<ul><li><a href="https://pytest-django.readthedocs.io/">pytest-django</a></li><li><a href="https://www.django-rest-framework.org/api-guide/testing/">DRF Testing</a></li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

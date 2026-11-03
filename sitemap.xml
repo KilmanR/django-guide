@@ -68,4 +68,9 @@
   <url><loc>https://kilmanr.github.io/django-guide/module_21_ref_drf__drf_reference.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_22_drf_tutorial__drf_tutorial.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_23_ref_crud__crud.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_24_ref_permissions__access_permissions.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_25_ref_pytest__pytest.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_26_ref_serializers__serializers_deep.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_27_ref_filtering__filtering.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_28_ref_glossary__glossary.html</loc></url>
 </urlset>

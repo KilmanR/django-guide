@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сериализаторы DRF вглубь — django-guide</title>
+<meta name="description" content="django-guide · Сериализаторы DRF вглубь — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Сериализаторы DRF вглубь, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Сериализаторы DRF вглубь — django-guide">
+<meta property="og:description" content="django-guide · Сериализаторы DRF вглубь — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Сериализаторы DRF вглубь</span></nav><h1>Сериализаторы DRF вглубь</h1>
+<h2>Serializer vs ModelSerializer</h2>
+<p><code>Serializer</code> и <code>ModelSerializer</code> — это два основных класса для работы с данными в Django REST Framework (DRF). <code>Serializer</code> используется для работы с произвольными данными, тогда как <code>ModelSerializer</code> автоматически генерирует поля на основе модели Django.</p>
+<h3>ModelSerializer</h3>
+<p><code>ModelSerializer</code> автоматически выводит поля из модели. Поля могут быть настроены с помощью аргументов:</p>
+<ul><li><code>read_only</code>: поле только для чтения.</li><li><code>required</code>: поле обязательное для заполнения.</li><li><code>max_length</code>: максимальная длина строки.</li></ul>
+<p>Пример:</p>
+<pre>from rest_framework import serializers
+from .models import MyModel
+
+class MyModelSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+        read_only_fields = ['created_at']
+        extra_kwargs = {
+            'name': {'max_length': 100},
+        }</pre>
+<h2>Поля и аргументы</h2>
+<h3>CharField, IntegerField, FloatField, DecimalField, DateTimeField</h3>
+<pre>class MySerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+    age = serializers.IntegerField()
+    height = serializers.FloatField()
+    price = serializers.DecimalField(max_digits=10, decimal_places=2)
+    created_at = serializers.DateTimeField()</pre>
+<h3>PrimaryKeyRelatedField, ImageField</h3>
+<pre>class MySerializer(serializers.Serializer):
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+    avatar = serializers.ImageField()</pre>
+<h3>Аргументы</h3>
+<ul><li><code>read_only</code>: поле только для чтения.</li><li><code>write_only</code>: поле только для записи.</li><li><code>source</code>: альтернативное поле для получения значения.</li><li><code>default</code>: значение по умолчанию.</li><li><code>required</code>: поле обязательное для заполнения.</li><li><code>allow_null</code>: разрешить <code>null</code> значение.</li><li><code>allow_blank</code>: разрешить пустую строку.</li><li><code>validators</code>: список валидаторов.</li></ul>
+<h2>read_only_fields, extra_kwargs</h2>
+<p><code>read_only_fields</code> и <code>extra_kwargs</code> используются в <code>Meta</code> классе для настройки полей:</p>
+<pre>class MySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+        read_only_fields = ['created_at']
+        extra_kwargs = {
+            'name': {'max_length': 100},
+        }</pre>
+<h2>Валидация</h2>
+<h3>validate_&lt;field&gt;</h3>
+<p>Методы валидации для отдельных полей:</p>
+<pre>class MySerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+
+    def validate_name(self, value):
+        if 'badword' in value:
+            raise serializers.ValidationError('Недопустимое слово')
+        return value</pre>
+<h3>validate(attrs)</h3>
+<p>Общий метод валидации:</p>
+<pre>class MySerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+    age = serializers.IntegerField()
+
+    def validate(self, attrs):
+        if attrs['age'] &lt; 0:
+            raise serializers.ValidationError('Возраст не может быть отрицательным')
+        return attrs</pre>
+<h3>ValidationError</h3>
+<p>Исключение для валидации:</p>
+<pre>raise serializers.ValidationError('Ошибка валидации')</pre>
+<h3>is_valid(raise_exception=True)</h3>
+<p>Проверка валидности с выбросом исключения:</p>
+<pre>serializer = MySerializer(data=request.data)
+if serializer.is_valid(raise_exception=True):
+    # Обработка данных</pre>
+<h2>PUT vs PATCH и partial=True</h2>
+<p><code>PUT</code> заменяет весь объект, а <code>PATCH</code> обновляет только указанные поля. <code>partial=True</code> позволяет обрабатывать частичные обновления:</p>
+<pre>serializer = MySerializer(instance, data=request.data, partial=True)
+if serializer.is_valid(raise_exception=True):
+    serializer.save()</pre>
+<h2>create() и update()</h2>
+<p>Методы для создания и обновления объектов:</p>
+<pre>class MySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+
+    def create(self, validated_data):
+        return MyModel.objects.create(**validated_data)
+
+    def update(self, instance, validated_data):
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        return instance</pre>
+<h2>Writable nested</h2>
+<p>Вложенные сериализаторы с <code>many=True</code>:</p>
+<pre>class ChildSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Child
+        fields = '__all__'
+
+class ParentSerializer(serializers.ModelSerializer):
+    children = ChildSerializer(many=True)
+
+    class Meta:
+        model = Parent
+        fields = '__all__'
+
+    def create(self, validated_data):
+        children_data = validated_data.pop('children')
+        parent = Parent.objects.create(**validated_data)
+        for child_data in children_data:
+            Child.objects.create(parent=parent, **child_data)
+        return parent
+
+    def update(self, instance, validated_data):
+        children_data = validated_data.pop('children')
+        instance = super().update(instance, validated_data)
+        instance.children.all().delete()
+        for child_data in children_data:
+            Child.objects.create(parent=instance, **child_data)
+        return instance</pre>
+<h2>SerializerMethodField и to_representation/to_internal_value</h2>
+<p>Для нестандартного представления полей:</p>
+<pre>class MySerializer(serializers.ModelSerializer):
+    custom_field = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+
+    def get_custom_field(self, obj):
+        return obj.name.upper()
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        representation['custom_field'] = representation['name'].upper()
+        return representation</pre>
+<h2>many=True, ListSerializer, context={'request': request}</h2>
+<p>Для работы с списками и передачи контекста:</p>
+<pre>class MySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+
+class MyListSerializer(serializers.ListSerializer):
+    def update(self, instance, validated_data):
+        # Обновление списка объектов
+        pass
+
+class MyModelSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = '__all__'
+        list_serializer_class = MyListSerializer
+
+    def to_representation(self, instance):
+        representation = super().to_representation(instance)
+        representation['url'] = self.context['request'].build_absolute_uri(instance.get_absolute_url())
+        return representation</pre>
+<h2>HyperlinkedModelSerializer</h2>
+<p>Сериализатор с полем <code>url</code>:</p>
+<pre>class MyHyperlinkedSerializer(serializers.HyperlinkedModelSerializer):
+    class Meta:
+        model = MyModel
+        fields = ['url', 'name', 'age']</pre>
+<h2>Частые ошибки</h2>
+<p>1. Забыли поле при создании → IntegrityError.<br>2. <code>read_only</code> на нужном для записи.<br>3. <code>source</code> и несовпадение имён.<br>4. Вложенная запись без <code>create</code>.<br>5. <code>CharField</code> без <code>max_length</code> в модели.</p>
+<h2>Чек-лист</h2>
+<ul><li>Проверьте, что все необходимые поля включены в сериализатор.</li><li>Убедитесь, что аргументы полей настроены правильно.</li><li>Используйте <code>read_only_fields</code> и <code>extra_kwargs</code> для настройки полей.</li><li>Реализуйте валидацию для полей и общих данных.</li><li>Обрабатывайте частичные обновления с <code>partial=True</code>.</li><li>Реализуйте методы <code>create()</code> и <code>update()</code> для создания и обновления объектов.</li><li>Используйте вложенные сериализаторы для работы с связанными объектами.</li><li>Используйте <code>SerializerMethodField</code> для нестандартного представления полей.</li><li>Передавайте контекст для генерации URL и других данных.</li></ul>
+<h2>Источники</h2>
+<ul><li><a href="https://www.django-rest-framework.org/api-guide/serializers/">DRF serializers</a></li><li><a href="https://www.django-rest-framework.org/api-guide/fields/">Serializer fields</a></li><li><a href="https://www.django-rest-framework.org/api-guide/validators/">Validators</a></li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

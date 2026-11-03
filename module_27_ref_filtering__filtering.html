@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фильтрация, поиск и сортировка в DRF — django-guide</title>
+<meta name="description" content="django-guide · Фильтрация, поиск и сортировка в DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Фильтрация, поиск и сортировка в DRF, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Фильтрация, поиск и сортировка в DRF — django-guide">
+<meta property="og:description" content="django-guide · Фильтрация, поиск и сортировка в DRF — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Фильтрация, поиск и сортировка в DRF</span></nav><h1>Фильтрация, поиск и сортировка в DRF</h1>
+<h2>Введение</h2>
+<p>Фильтрация, поиск и сортировка данных являются важными аспектами разработки API, которые позволяют клиентам эффективно получать необходимые данные. В Django REST Framework (DRF) эти возможности реализованы с помощью различных механизмов, включая библиотеку <code>django-filter</code>.</p>
+<h2>Зачем фильтрация на сервере</h2>
+<p>Фильтрация на сервере помогает уменьшить объем передаваемых данных, улучшить производительность и обеспечить безопасность, так как клиент не может изменить логику фильтрации.</p>
+<h2>Настройка фильтрации в DRF</h2>
+<p>Для включения фильтрации по умолчанию в настройках проекта необходимо добавить <code>DEFAULT_FILTER_BACKENDS</code> в <code>settings.py</code>:</p>
+<pre>REST_FRAMEWORK = {
+    'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend']
+}</pre>
+<h2>Установка django-filter</h2>
+<p>Установите библиотеку <code>django-filter</code>:</p>
+<pre>pip install django-filter</pre>
+<p>Добавьте <code>django_filters</code> в <code>INSTALLED_APPS</code>:</p>
+<pre>INSTALLED_APPS = [
+    ...
+    'django_filters',
+    ...
+]</pre>
+<h2>Быстрый путь: <code>filterset_fields</code></h2>
+<p>Для быстрой настройки фильтрации можно использовать <code>filterset_fields</code> в представлении:</p>
+<pre>from rest_framework import viewsets
+from django_filters.rest_framework import DjangoFilterBackend
+from .models import Sensor
+from .serializers import SensorSerializer
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["name", "sensor"]</pre>
+<p>Для более сложных фильтров можно указать лукапы:</p>
+<pre>filterset_fields = {
+    "temperature": ["gte", "lte"]
+}</pre>
+<h2>Полный <code>FilterSet</code></h2>
+<p>Для более гибкой настройки можно создать собственный <code>FilterSet</code>:</p>
+<pre>import django_filters
+from .models import Sensor
+
+class SensorFilter(django_filters.FilterSet):
+    temperature = django_filters.NumberFilter(field_name='temperature', lookup_expr='gte')
+    name = django_filters.CharFilter(lookup_expr='icontains')
+
+    class Meta:
+        model = Sensor
+        fields = ['name', 'sensor', 'temperature']</pre>
+<p>Используйте его в представлении:</p>
+<pre>class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = SensorFilter</pre>
+<h2>Поиск и сортировка</h2>
+<p>Для поиска используйте <code>SearchFilter</code> и <code>search_fields</code>:</p>
+<pre>from rest_framework import viewsets
+from rest_framework.filters import SearchFilter
+from .models import Sensor
+from .serializers import SensorSerializer
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filter_backends = [DjangoFilterBackend, SearchFilter]
+    filterset_fields = ["name", "sensor"]
+    search_fields = ['name', 'description']</pre>
+<p>Для сортировки используйте <code>OrderingFilter</code>:</p>
+<pre>from rest_framework import viewsets
+from rest_framework.filters import OrderingFilter
+from .models import Sensor
+from .serializers import SensorSerializer
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ["name", "sensor"]
+    search_fields = ['name', 'description']
+    ordering_fields = ['created_at', 'temperature']
+    ordering = ['-created_at']</pre>
+<h2>Фильтрация по пользователю и правам</h2>
+<p>Не доверяйте query-параметрам для фильтрации по пользователю. Вместо этого используйте метод <code>get_queryset</code>:</p>
+<pre>class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ["name", "sensor"]
+    search_fields = ['name', 'description']
+    ordering_fields = ['created_at', 'temperature']
+    ordering = ['-created_at']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.is_authenticated:
+            queryset = queryset.filter(user=user)
+        return queryset</pre>
+<h2>Совмещение с пагинацией</h2>
+<p>Порядок фильтрации, сортировки и пагинации важен для стабильности результатов:</p>
+<p>1. Фильтрация<br>2. Сортировка<br>3. Пагинация</p>
+<h2>Примеры URL</h2>
+<ul><li>Фильтрация по имени: <code>?name=ESP32</code></li><li>Фильтрация по температуре: <code>?temperature__gte=20</code></li><li>Поиск: <code>?search=кухня</code></li><li>Сортировка по дате создания: <code>?ordering=-created_at</code></li><li>Пагинация: <code>?page=2</code></li></ul>
+<h2>Производительность</h2>
+<p>Для оптимизации производительности используйте индексы в базе данных, методы <code>select_related</code> и <code>prefetch_related</code> для избегания N+1 проблем. Также можно использовать <code>django-debug-toolbar</code> для анализа запросов.</p>
+<h2>Частые ошибки</h2>
+<ul><li>Забыли добавить <code>DjangoFilterBackend</code> в <code>filter_backends</code>.</li><li>Фильтрация по несуществующему полю.</li><li>Использование <code>filterset_fields</code> в старых версиях DRF.</li><li>Пагинация без указания <code>ordering</code>.</li><li>Фильтрация после пагинации.</li></ul>
+<h2>Чек-лист</h2>
+<ul><li>Добавлен <code>DjangoFilterBackend</code> в <code>DEFAULT_FILTER_BACKENDS</code>.</li><li>Установлена и настроена библиотека <code>django-filter</code>.</li><li>Использованы <code>filterset_fields</code> или <code>FilterSet</code> для настройки фильтрации.</li><li>Настроены <code>SearchFilter</code> и <code>OrderingFilter</code>.</li><li>Реализована фильтрация по пользователю в <code>get_queryset</code>.</li><li>Порядок фильтрации, сортировки и пагинации оптимизирован.</li><li>Использованы индексы и методы оптимизации запросов.</li><li>Проверены возможные ошибки и настроены соответствующие меры.</li></ul>
+<h2>Источники</h2>
+<ul><li><a href="https://django-filter.readthedocs.io/en/stable/">Django Filter Documentation</a></li><li><a href="https://www.django-rest-framework.org/api-guide/filtering/">DRF Filtering</a></li><li><a href="https://www.django-rest-framework.org/api-guide/pagination/">DRF Pagination</a></li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>
