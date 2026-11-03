@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Django REST Framework с нуля — практический туториал — django-guide</title>
+<meta name="description" content="django-guide · Django REST Framework с нуля — практический туториал — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Django REST Framework с нуля — практический туториал, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Django REST Framework с нуля — практический туториал — django-guide">
+<meta property="og:description" content="django-guide · Django REST Framework с нуля — практический туториал — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#razdel">Туториал: Django REST Framework</a> <span class="sep">/</span> <span class="here">Django REST Framework с нуля — практический туториал</span></nav><h1>Django REST Framework с нуля — практический туториал</h1>
+<p>Пошаговый перевод/адаптация официального туториала DRF. Сделаем API датчиков<br>умного дома: датчики и их измерения температуры. К концу — полный CRUD,<br>аутентификация, пагинация и тесты.</p>
+<h2>Шаг 1. Проект и приложение</h2>
+<pre>mkdir sensorapi &amp;&amp; cd sensorapi
+python3 -m venv .venv
+source .venv/bin/activate
+pip install django djangorestframework
+
+django-admin startproject config .        # точка в конце — проект в текущей папке
+python manage.py startapp sensors
+python manage.py migrate</pre>
+<pre># config/settings.py
+INSTALLED_APPS = [
+    ...
+    "rest_framework",
+    "sensors",
+]
+
+REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 10,
+}</pre>
+<p>Проверка: <code>python manage.py runserver</code> → http://127.0.0.1:8000/admin/ (создай<br>суперпользователя <code>python manage.py createsuperuser</code>).</p>
+<h2>Шаг 2. Модель</h2>
+<pre># sensors/models.py
+from django.db import models
+
+class Sensor(models.Model):
+    name = models.CharField(max_length=100)
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+class Measurement(models.Model):
+    sensor = models.ForeignKey(
+        Sensor,
+        on_delete=models.CASCADE,
+        related_name="measurements",
+    )
+    temperature = models.FloatField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.sensor}: {self.temperature}°C"</pre>
+<pre>python manage.py makemigrations sensors
+python manage.py migrate</pre>
+<ul><li><code>related_name="measurements"</code> → <code>sensor.measurements.all()</code>.</li><li><code>auto_now_add=True</code> → время ставится один раз при создании, клиент его не задаёт.</li></ul>
+<h2>Шаг 3. Первый сериализатор</h2>
+<pre># sensors/serializers.py
+from rest_framework import serializers
+from .models import Measurement, Sensor
+
+class SensorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "description"]
+
+class MeasurementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["temperature", "created_at"]
+
+class SensorDetailSerializer(serializers.ModelSerializer):
+    measurements = MeasurementSerializer(read_only=True, many=True)
+
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "description", "measurements"]</pre>
+<p>Проверка в shell:</p>
+<pre>python manage.py shell</pre>
+<pre>from sensors.models import Sensor
+from sensors.serializers import SensorSerializer
+s = Sensor.objects.create(name="ESP32", description="Кухня")
+print(SensorSerializer(s).data)
+# {'id': 1, 'name': 'ESP32', 'description': 'Кухня'}</pre>
+<h2>Шаг 4. Вьюхи на generics</h2>
+<pre># sensors/views.py
+from rest_framework import generics
+from .models import Measurement, Sensor
+from .serializers import (
+    MeasurementSerializer,
+    SensorDetailSerializer,
+    SensorSerializer,
+)
+
+class SensorListCreateView(generics.ListCreateAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+
+class SensorDetailView(generics.RetrieveUpdateAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorDetailSerializer
+
+class MeasurementCreateView(generics.CreateAPIView):
+    queryset = Measurement.objects.all()
+    serializer_class = MeasurementSerializer</pre>
+<p>Здесь <code>ListCreateAPIView</code> сам делает <code>GET</code> (список) и <code>POST</code> (создание).<br>Методы <code>get</code>/<code>post</code> писать не нужно — они уже внутри базового класса.</p>
+<h2>Шаг 5. Маршруты</h2>
+<pre># sensors/urls.py
+from django.urls import path
+from .views import (
+    MeasurementCreateView,
+    SensorDetailView,
+    SensorListCreateView,
+)
+
+urlpatterns = [
+    path("sensors/", SensorListCreateView.as_view(), name="sensor-list"),
+    path("sensors/&lt;int:pk&gt;/", SensorDetailView.as_view(), name="sensor-detail"),
+    path("measurements/", MeasurementCreateView.as_view(), name="measurement-create"),
+]</pre>
+<pre># config/urls.py
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", include("sensors.urls")),
+]</pre>
+<h2>Шаг 6. Проверяем API</h2>
+<p>Браузерный интерфейс DRF: открой http://127.0.0.1:8000/api/sensors/ — можно<br>тыкать кнопками. Или <code>curl</code>:</p>
+<pre># создать датчик
+curl -X POST http://127.0.0.1:8000/api/sensors/ \
+     -H "Content-Type: application/json" \
+     -d '{"name": "ESP32", "description": "Кухня"}'
+
+# список
+curl http://127.0.0.1:8000/api/sensors/
+
+# детали
+curl http://127.0.0.1:8000/api/sensors/1/
+
+# PATCH — частичное изменение
+curl -X PATCH http://127.0.0.1:8000/api/sensors/1/ \
+     -H "Content-Type: application/json" \
+     -d '{"description": "Балкон"}'</pre>
+<p>Проблема: создание измерения. В <code>MeasurementSerializer</code> нет <code>sensor</code>, поэтому<br><code>POST /api/measurements/</code> упадёт с <code>IntegrityError</code>. Нужен отдельный<br>сериализатор для записи:</p>
+<pre>class MeasurementCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["sensor", "temperature"]</pre>
+<p>И во вьюхе:</p>
+<pre>class MeasurementCreateView(generics.CreateAPIView):
+    queryset = Measurement.objects.all()
+    serializer_class = MeasurementCreateSerializer</pre>
+<pre>curl -X POST http://127.0.0.1:8000/api/measurements/ \
+     -H "Content-Type: application/json" \
+     -d '{"sensor": 1, "temperature": 22.3}'</pre>
+<h2>Шаг 7. ViewSet и роутер (короче)</h2>
+<p>Когда CRUD разрастается, удобнее ViewSet — один класс на все действия.</p>
+<pre># sensors/views.py
+from rest_framework import viewsets
+from .models import Sensor
+from .serializers import SensorSerializer
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer</pre>
+<pre># sensors/urls.py
+from django.urls import include, path
+from rest_framework import routers
+from .views import SensorViewSet
+
+router = routers.DefaultRouter()
+router.register(r"sensors", SensorViewSet, basename="sensor")
+
+urlpatterns = [
+    path("", include(router.urls)),
+]</pre>
+<p>Роутер сам создал:</p>
+<pre>GET    /sensors/
+POST   /sensors/
+GET    /sensors/&lt;pk&gt;/
+PUT    /sensors/&lt;pk&gt;/
+PATCH  /sensors/&lt;pk&gt;/
+DELETE /sensors/&lt;pk&gt;/</pre>
+<p>Это то же самое, что 6 отдельных generics-вьюх, но в 5 строк.</p>
+<h2>Шаг 8. Аутентификация и права</h2>
+<p>Закрываем API от анонимов:</p>
+<pre># config/settings.py
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.BasicAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 10,
+}</pre>
+<ul><li>читать может любой (<code>GET</code>), менять — только вошедший;</li><li>вход в браузерном API: <code>/api-auth/</code> (добавь</li></ul>
+<p>  <code>path("api-auth/", include("rest_framework.urls"))</code>).</p>
+<p>Проверка без входа:</p>
+<pre>curl -i -X POST http://127.0.0.1:8000/api/sensors/ \
+     -H "Content-Type: application/json" -d '{"name": "X"}'
+# HTTP/1.1 401 Unauthorized (или 403 при SessionAuthentication)</pre>
+<p>СBasic-аутентификацией:</p>
+<pre>curl -u admin:secret -X POST http://127.0.0.1:8000/api/sensors/ \
+     -H "Content-Type: application/json" -d '{"name": "X"}'</pre>
+<p>Токены (для мобильных/внешних клиентов):</p>
+<pre>INSTALLED_APPS += ["rest_framework.authtoken"]
+REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"].append(
+    "rest_framework.authentication.TokenAuthentication"
+)</pre>
+<pre>python manage.py migrate</pre>
+<pre># config/urls.py
+from rest_framework.authtoken.views import obtain_auth_token
+urlpatterns += [path("api-token-auth/", obtain_auth_token)]</pre>
+<pre>TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api-token-auth/ \
+        -d "username=admin&amp;password=secret" | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+curl -H "Authorization: Token $TOKEN" http://127.0.0.1:8000/api/sensors/</pre>
+<h2>Шаг 9. Пагинация и фильтры</h2>
+<p>Уже включена в настройках. Проверь:</p>
+<pre>curl "http://127.0.0.1:8000/api/sensors/?page=2"</pre>
+<p>Ответ:</p>
+<pre>{"count": 25, "next": "...?page=3", "previous": "...?page=1", "results": [...]}</pre>
+<p>Поиск и сортировка:</p>
+<pre>pip install django-filter</pre>
+<pre>INSTALLED_APPS += ["django_filters"]
+REST_FRAMEWORK["DEFAULT_FILTER_BACKENDS"] = [
+    "django_filters.rest_framework.DjangoFilterBackend",
+    "rest_framework.filters.SearchFilter",
+    "rest_framework.filters.OrderingFilter",
+]
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filterset_fields = ["name"]
+    search_fields = ["name", "description"]
+    ordering_fields = ["name", "created_at"]</pre>
+<pre>curl "http://127.0.0.1:8000/api/sensors/?search=кухня"
+curl "http://127.0.0.1:8000/api/sensors/?ordering=-created_at"</pre>
+<h2>Шаг 10. Тесты</h2>
+<pre># sensors/tests.py
+from django.contrib.auth.models import User
+from django.urls import reverse
+from rest_framework.test import APITestCase
+from .models import Sensor
+
+class SensorAPITests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("tester", password="pass12345")
+        self.sensor = Sensor.objects.create(name="ESP32")
+
+    def test_list_is_public(self):
+        response = self.client.get(reverse("sensor-list"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_create_requires_login(self):
+        response = self.client.post(reverse("sensor-list"), {"name": "New"})
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_create_authenticated(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.post(reverse("sensor-list"), {"name": "New"})
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Sensor.objects.count(), 2)</pre>
+<pre>python manage.py test</pre>
+<ul><li>если используешь роутер, имена для <code>reverse</code> такие: <code>sensor-list</code>,</li></ul>
+<p>  <code>sensor-detail</code> (по <code>basename</code> + действие);<br>- <code>APITestCase</code> создаёт тестовую БД и чистит её между тестами.</p>
+<h2>Шаг 11. Загрузка изображений (опционально)</h2>
+<pre># sensors/models.py
+image = models.ImageField(upload_to="measurements/", blank=True, null=True)</pre>
+<pre>pip install Pillow</pre>
+<pre># config/settings.py
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"</pre>
+<pre># config/urls.py
+from django.conf import settings
+from django.conf.urls.static import static
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)</pre>
+<pre>curl -X POST http://127.0.0.1:8000/api/measurements/ \
+     -F "sensor=1" -F "temperature=22.3" -F "image=@photo.jpg"</pre>
+<ul><li><code>blank=True, null=True</code> → поле необязательное, старые записи не ломаются;</li><li>без Pillow <code>ImageField</code> не работает.</li></ul>
+<h2>Что дальше</h2>
+<ul><li>Права на объект (<code>has_object_permission</code>) — «менять может только владелец».</li><li><code>@action</code> — свои эндпоинты (<code>/sensors/1/archive/</code>).</li><li>JWT (<code>djangorestframework-simplejwt</code>) для SPA/мобильных приложений.</li><li>OpenAPI/Swagger: <code>drf-spectacular</code>.</li><li>Троттлинг и версионирование — когда API публичный.</li></ul>
+<h2>Источники</h2>
+<ul><li>Официальный туториал DRF (перевод/адаптация):</li></ul>
+<p>  https://www.django-rest-framework.org/tutorial/quickstart/<br>- LearnDjango — подробный разбор того же туториала:<br>  https://learndjango.com/tutorials/official-django-rest-framework-tutorial-beginners<br>- API Guide: https://www.django-rest-framework.org/api-guide/</p>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

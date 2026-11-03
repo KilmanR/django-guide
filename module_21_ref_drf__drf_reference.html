@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Django REST Framework — справочник — django-guide</title>
+<meta name="description" content="django-guide · Django REST Framework — справочник — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Django REST Framework — справочник, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Django REST Framework — справочник — django-guide">
+<meta property="og:description" content="django-guide · Django REST Framework — справочник — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">Django REST Framework — справочник</span></nav><h1>Django REST Framework — справочник</h1>
+<p>Django REST Framework (DRF) — надстройка над Django для создания REST API.<br>Перевод и адаптация официальной документации: акцент на том, что реально нужно<br>в проектах. Версии: Django 5.x/6.x, DRF 3.15+.</p>
+<h2>Зачем DRF, если есть Django</h2>
+<ul><li>Django отдаёт HTML, DRF — JSON/XML и другие форматы.</li><li>Готовые сериализаторы (валидация + преобразование), классовые API-вьюхи,</li></ul>
+<p>  аутентификация, права, пагинация, фильтрация, браузерный интерфейс.<br>- Роутеры автоматически строят URL для CRUD.</p>
+<h2>Установка и настройка</h2>
+<pre>pip install djangorestframework</pre>
+<pre># settings.py
+INSTALLED_APPS = [
+    ...
+    "rest_framework",
+]
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.BasicAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+}</pre>
+<ul><li><code>SessionAuthentication</code> — для браузера/админки (CSRF!).</li><li><code>BasicAuthentication</code> — только для разработки и тестов.</li><li>Для мобильных/внешних клиентов — токены, JWT или OAuth.</li></ul>
+<h2>Жизненный цикл запроса</h2>
+<p>1. URL попадает в <code>urls.py</code> → вьюха (<code>.as_view()</code>).<br>2. DRF определяет HTTP-метод (<code>GET</code>, <code>POST</code>, <code>PATCH</code>…) и вызывает обработчик.<br>3. Выполняется аутентификация → проверка прав → throttling.<br>4. Вьюха берёт <code>queryset</code> (или <code>get_queryset()</code>).<br>5. Сериализатор превращает объекты в данные или валидирует вход.<br>6. <code>Response(data, status=...)</code> → renderer (JSON по умолчанию).</p>
+<h2>Сериализаторы</h2>
+<p>Сериализатор — «переводчик» модель ⇄ JSON + валидация.</p>
+<pre>from rest_framework import serializers
+from .models import Sensor
+
+class SensorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "description"]</pre>
+<ul><li><code>ModelSerializer</code> сам выводит поля из модели: типы, <code>read_only</code> для</li></ul>
+<p>  <code>auto_now_add</code>, <code>required=False</code> для <code>blank=True</code>.<br>- <code>fields = "__all__"</code> — все поля (осторожно: легко случайно отдать лишнее).<br>- <code>exclude = [...]</code> — всё, кроме перечисленных.</p>
+<h3>Явные поля и опции</h3>
+<pre>class SensorSerializer(serializers.ModelSerializer):
+    temperature = serializers.FloatField(min_value=-100, max_value=100)
+    owner = serializers.PrimaryKeyRelatedField(read_only=True)
+    pretty_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Sensor
+        fields = ["id", "pretty_name", "temperature", "owner"]
+        read_only_fields = ["id"]
+
+    def get_pretty_name(self, obj):
+        return f"#{obj.id} {obj.name}"</pre>
+<p>Полезные аргументы любого поля:<br>- <code>required=False</code>, <code>default=...</code>, <code>allow_null=True</code>, <code>allow_blank=True</code>;<br>- <code>read_only=True</code> — только вывод (нельзя передать при создании);<br>- <code>write_only=True</code> — только ввод (пароли, служебные поля);<br>- <code>source="..."</code> — взять значение из другого атрибута модели;<br>- <code>validators=[...]</code>, <code>error_messages={...}</code>.</p>
+<h3>Вложенные сериализаторы</h3>
+<pre>class MeasurementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["temperature", "created_at"]
+
+class SensorDetailSerializer(serializers.ModelSerializer):
+    measurements = MeasurementSerializer(read_only=True, many=True)
+
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "measurements"]</pre>
+<ul><li><code>many=True</code> — список объектов (внутри <code>ListSerializer</code>);</li><li><code>read_only=True</code> — вложенные данные только показываем;</li><li>для записи вложенных объектов нужен переопределённый <code>create()</code></li></ul>
+<p>  или отдельный сериализатор.</p>
+<h3>Валидация</h3>
+<pre>class MeasurementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["sensor", "temperature"]
+
+    def validate_temperature(self, value):          # одно поле
+        if value &lt; -273.15:
+            raise serializers.ValidationError("Ниже абсолютного нуля нельзя")
+        return value
+
+    def validate(self, attrs):                      # несколько полей
+        if attrs["sensor"].is_archived:
+            raise serializers.ValidationError("Датчик в архиве")
+        return attrs</pre>
+<ul><li>Ошибка → ответ <code>400</code> с JSON <code>{"field": ["текст"]}</code>.</li><li><code>is_valid(raise_exception=True)</code> сразу вернёт 400, не проверяя вручную.</li></ul>
+<h3>Частичное обновление</h3>
+<pre>serializer = SensorSerializer(sensor, data=request.data, partial=True)
+serializer.is_valid(raise_exception=True)
+serializer.save()</pre>
+<p><code>partial=True</code> разрешает <code>PATCH</code> без обязательных полей. В <code>generics</code> это<br>делается автоматически.</p>
+<h3>HyperlinkedModelSerializer</h3>
+<p>Добавляет поле <code>url</code> со ссылкой на объект вместо <code>id</code>:</p>
+<pre>class SensorSerializer(serializers.HyperlinkedModelSerializer):
+    class Meta:
+        model = Sensor
+        fields = ["url", "name", "description"]</pre>
+<p>RESTful-стиль, но требует request в контексте.</p>
+<h3>Сохранение и <code>source</code></h3>
+<pre>serializer.save(owner=request.user)   # досыпаем поля, которых нет во входе</pre>
+<p><code>serializer.data</code> — результат после сохранения; <code>serializer.instance</code> — объект.<br><code>validated_data</code> — проверенные данные до сохранения.</p>
+<h2>Вьюхи: от простого к удобному</h2>
+<h3>APIView — полный контроль</h3>
+<pre>from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework import status
+
+class SensorList(APIView):
+    def get(self, request):
+        sensors = Sensor.objects.all()
+        return Response(SensorSerializer(sensors, many=True).data)
+
+    def post(self, request):
+        serializer = SensorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)</pre>
+<p>Плюс: видно каждый шаг. Минус: много шаблонного кода.</p>
+<h3>generics — готовые CRUD-сценарии</h3>
+<pre>from rest_framework import generics
+
+class SensorListCreate(generics.ListCreateAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+
+class SensorDetail(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorDetailSerializer</pre>
+<table><tr><th>Класс</th><th>Методы</th><th>Назначение</th></tr><tr><td><code>ListAPIView</code></td><td>GET</td><td>список</td></tr><tr><td><code>CreateAPIView</code></td><td>POST</td><td>создание</td></tr><tr><td><code>ListCreateAPIView</code></td><td>GET, POST</td><td>список + создание</td></tr><tr><td><code>RetrieveAPIView</code></td><td>GET</td><td>один объект</td></tr><tr><td><code>UpdateAPIView</code></td><td>PUT, PATCH</td><td>изменение</td></tr><tr><td><code>DestroyAPIView</code></td><td>DELETE</td><td>удаление</td></tr><tr><td><code>RetrieveUpdateAPIView</code></td><td>GET, PUT, PATCH</td><td>деталь + изменение</td></tr><tr><td><code>RetrieveUpdateDestroyAPIView</code></td><td>GET, PUT, PATCH, DELETE</td><td>полный CRUD</td></tr></table>
+<p>Полезные хуки:</p>
+<pre>class SensorDetail(generics.RetrieveUpdateAPIView):
+    queryset = Sensor.objects.all()
+
+    def get_queryset(self):                 # фильтр по пользователю
+        return Sensor.objects.filter(owner=self.request.user)
+
+    def get_serializer_class(self):         # разные сериализаторы на чтение/запись
+        if self.request.method in ("PUT", "PATCH"):
+            return SensorSerializer
+        return SensorDetailSerializer
+
+    def perform_create(self, serializer):   # досыпаем владельца
+        serializer.save(owner=self.request.user)</pre>
+<h3>ViewSet и ModelViewSet</h3>
+<pre>from rest_framework import viewsets
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer</pre>
+<p><code>ModelViewSet</code> = list + create + retrieve + update + partial_update + destroy<br>в одном классе. <code>ReadOnlyModelViewSet</code> — только чтение.</p>
+<h3>Свои действия в ViewSet</h3>
+<pre>from rest_framework.decorators import action
+from rest_framework.response import Response
+
+class SensorViewSet(viewsets.ModelViewSet):
+    ...
+    @action(detail=True, methods=["post"])
+    def archive(self, request, pk=None):
+        sensor = self.get_object()
+        sensor.is_archived = True
+        sensor.save()
+        return Response({"status": "archived"})</pre>
+<ul><li><code>detail=True</code> → <code>/sensors/&lt;pk&gt;/archive/</code>;</li><li><code>detail=False</code> → <code>/sensors/archive/</code>;</li><li>метод и права можно задать в <code>@action</code>.</li></ul>
+<h2>Роутеры</h2>
+<pre>from rest_framework import routers
+from . import views
+
+router = routers.DefaultRouter()
+router.register(r"sensors", views.SensorViewSet, basename="sensor")
+router.register(r"measurements", views.MeasurementViewSet)
+
+urlpatterns = [
+    path("api/", include(router.urls)),
+]</pre>
+<ul><li><code>DefaultRouter</code> добавляет корневой API-обзор, <code>SimpleRouter</code> — нет.</li><li>Префикс без слэша: <code>r"sensors"</code>, не <code>r"sensors/"</code>.</li><li><code>basename</code> обязателен, если в ViewSet нет <code>queryset</code> (например, <code>ViewSet</code> с</li></ul>
+<p>  ручными <code>list</code>/<code>retrieve</code>).<br>- Роутер сам создаёт: <code>/sensors/</code>, <code>/sensors/&lt;pk&gt;/</code>, плюс <code>@action</code>-маршруты.</p>
+<h2>Request и Response</h2>
+<pre>request.data              # тело запроса (JSON/form/multipart) — уже разобрано
+request.query_params      # GET-параметры (аналог request.GET, но строки)
+request.user              # текущий пользователь
+request.auth              # токен/иная аутентификация
+request.method            # "GET", "POST", ...</pre>
+<pre>from rest_framework.response import Response
+from rest_framework import status
+
+return Response({"detail": "ok"}, status=status.HTTP_200_OK)</pre>
+<p>Частые коды: <code>200 OK</code>, <code>201 Created</code>, <code>204 No Content</code>, <code>400 Bad Request</code>,<br><code>401 Unauthorized</code>, <code>403 Forbidden</code>, <code>404 Not Found</code>, <code>405 Method Not Allowed</code>,<br><code>429 Too Many Requests</code>, <code>500 Internal Server Error</code>.</p>
+<h2>Аутентификация</h2>
+<pre># settings.py
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.TokenAuthentication",
+    ],
+}</pre>
+<p>Token-аутентификация:</p>
+<pre>INSTALLED_APPS += ["rest_framework.authtoken"]</pre>
+<pre>python manage.py migrate</pre>
+<pre>curl -X POST http://127.0.0.1:8000/api-token-auth/ \
+     -d "username=admin&amp;password=secret"
+# {"token": "9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b"}
+
+curl -H "Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b" \
+     http://127.0.0.1:8000/api/sensors/</pre>
+<p>JWT (часто в проде): пакет <code>djangorestframework-simplejwt</code>:</p>
+<pre>REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+}</pre>
+<pre>pip install djangorestframework-simplejwt</pre>
+<pre>from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+urlpatterns += [
+    path("api/token/", TokenObtainPairView.as_view()),
+    path("api/token/refresh/", TokenRefreshView.as_view()),
+]</pre>
+<p>Запрос: <code>Authorization: Bearer &lt;access_token&gt;</code>.</p>
+<h2>Права (permissions)</h2>
+<pre>from rest_framework import permissions
+
+class IsOwnerOrReadOnly(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return obj.owner == request.user
+
+class SensorViewSet(viewsets.ModelViewSet):
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]</pre>
+<p>Готовые классы:<br>- <code>AllowAny</code> — всем всё можно (по умолчанию, если не настроено иначе);<br>- <code>IsAuthenticated</code> — только вошедшим;<br>- <code>IsAuthenticatedOrReadOnly</code> — читать всем, менять вошедшим;<br>- <code>IsAdminUser</code> — только <code>is_staff</code>;<br>- <code>DjangoModelPermissions</code> — права Django-модели (<code>add/change/delete/view</code>).</p>
+<h2>Пагинация</h2>
+<pre>REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+}</pre>
+<pre>from rest_framework.pagination import PageNumberPagination
+
+class SensorPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+class SensorList(generics.ListAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    pagination_class = SensorPagination</pre>
+<p>Варианты: <code>PageNumberPagination</code> (<code>?page=2</code>), <code>LimitOffsetPagination</code><br>(<code>?limit=20&amp;offset=40</code>), <code>CursorPagination</code> (стабильно при больших данных).<br>Ответ пагинатора: <code>{"count": 100, "next": "...", "previous": null, "results": [...]}</code>.</p>
+<h2>Фильтрация, поиск, сортировка</h2>
+<pre>pip install django-filter</pre>
+<pre>INSTALLED_APPS += ["django_filters"]
+
+REST_FRAMEWORK = {
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+}
+
+class SensorList(generics.ListAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    filterset_fields = ["name"]
+    search_fields = ["name", "description"]
+    ordering_fields = ["name", "created_at"]</pre>
+<p>Запросы: <code>?name=ESP32</code>, <code>?search=кухня</code>, <code>?ordering=-created_at</code>.</p>
+<h2>Throttling (ограничение частоты)</h2>
+<pre>REST_FRAMEWORK = {
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "30/min",
+        "user": "1000/day",
+    },
+}</pre>
+<h2>Версионирование (кратко)</h2>
+<pre>REST_FRAMEWORK = {
+    "DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning",
+    "ALLOWED_VERSIONS": ["v1", "v2"],
+}</pre>
+<p>URL: <code>/api/v1/sensors/</code>. Версию можно брать из заголовка или query-параметра.</p>
+<h2>Тестирование</h2>
+<pre>from rest_framework.test import APITestCase, APIClient
+from django.urls import reverse
+from .models import Sensor
+
+class SensorAPITest(APITestCase):
+    def setUp(self):
+        self.sensor = Sensor.objects.create(name="ESP32")
+        self.client = APIClient()
+
+    def test_list(self):
+        response = self.client.get(reverse("sensor-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+
+    def test_create_requires_auth(self):
+        response = self.client.post(reverse("sensor-list"), {"name": "X"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_create_authenticated(self):
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(reverse("sensor-list"), {"name": "X"})
+        self.assertEqual(response.status_code, 201)</pre>
+<ul><li><code>APIClient</code> умеет <code>force_authenticate</code>, <code>login</code>, <code>credentials</code>.</li><li><code>APIRequestFactory</code> — если тестируешь вьюху напрямую.</li><li>Тесты гоняются на отдельной БД: <code>python manage.py test</code>.</li></ul>
+<h2>CORS (для фронтенда на другом домене)</h2>
+<pre>pip install django-cors-headers</pre>
+<pre>INSTALLED_APPS += ["corsheaders"]
+MIDDLEWARE.insert(0, "corsheaders.middleware.CorsMiddleware")
+CORS_ALLOWED_ORIGINS = ["http://localhost:3000"]</pre>
+<h2>Частые ошибки</h2>
+<ul><li>Забыли <code>"rest_framework"</code> в <code>INSTALLED_APPS</code> → нет браузерного API и настроек.</li><li><code>serializer.is_valid()</code> без <code>raise_exception=True</code> → проверка не сработала.</li><li><code>queryset</code> вместо <code>get_queryset()</code> при фильтрации по пользователю.</li><li><code>read_only</code> на нужном для записи поле → <code>400</code>, поля нет во входе.</li><li><code>PATCH</code> без <code>partial=True</code> (в ручной вьюхе) → требуются все поля.</li><li><code>ImageField</code>/<code>FileField</code> без <code>Pillow</code> → ошибка при старте.</li><li><code>CharField</code> в модели без <code>max_length</code> → системная ошибка <code>fields.E120</code>.</li><li><code>ForeignKey</code> называют <code>sensor_id</code> → в БД появится <code>sensor_id_id</code>, а <code>__str__</code></li></ul>
+<p>  с <code>self.sensor</code> упадёт. Правильно: поле <code>sensor</code>.<br>- Роутер: префикс со слэшем <code>r"sensors/"</code> → двойной слэш в URL.<br>- SessionAuthentication и POST из браузера без CSRF-токена → <code>403</code>.</p>
+<h2>Шпаргалка команд</h2>
+<pre>pip install djangorestframework
+pip install djangorestframework-simplejwt django-filter django-cors-headers
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+python manage.py test</pre>
+<h2>Источники</h2>
+<ul><li>Официальная документация DRF: https://www.django-rest-framework.org/</li><li>Quickstart: https://www.django-rest-framework.org/tutorial/quickstart/</li><li>API Guide: https://www.django-rest-framework.org/api-guide/</li><li>LearnDjango — разбор официального туториала:</li></ul>
+<p>  https://learndjango.com/tutorials/official-django-rest-framework-tutorial-beginners</p>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>

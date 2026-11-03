@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://kilmanr.github.io/django-guide/index.html</loc></url>
-  <url><loc>https://kilmanr.github.io/django-guide/module_01_cheatsheet__cheatsheet.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_01_cheatsheet__dj_cheatsheet.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_02_tutorial__part01.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_02_tutorial__part02.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_02_tutorial__part03.html</loc></url>
@@ -65,4 +65,6 @@
   <url><loc>https://kilmanr.github.io/django-guide/module_18_ref_commands__commands.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_19_ref_cbv__cbv.html</loc></url>
   <url><loc>https://kilmanr.github.io/django-guide/module_20_ref_email__email.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_21_ref_drf__drf_reference.html</loc></url>
+  <url><loc>https://kilmanr.github.io/django-guide/module_22_drf_tutorial__drf_tutorial.html</loc></url>
 </urlset>
