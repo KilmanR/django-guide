@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRUD в Django REST Framework — справочник — django-guide</title>
+<meta name="description" content="django-guide · CRUD в Django REST Framework — справочник — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, CRUD в Django REST Framework — справочник, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="CRUD в Django REST Framework — справочник — django-guide">
+<meta property="og:description" content="django-guide · CRUD в Django REST Framework — справочник — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">CRUD в Django REST Framework — справочник</span></nav><h1>CRUD в Django REST Framework — справочник</h1>
+<p>CRUD = Create, Read, Update, Delete. В REST каждому действию соответствует<br>HTTP-метод и URL. Этот справочник — про то, как реализовать CRUD в DRF<br>четырьмя способами и не наступить на грабли.</p>
+<h2>REST-семантика</h2>
+<table><tr><th>Действие</th><th>Метод</th><th>URL</th><th>Успех</th><th>Идемпотентно</th></tr><tr><td>Список</td><td><code>GET</code></td><td><code>/sensors/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Создание</td><td><code>POST</code></td><td><code>/sensors/</code></td><td><code>201</code></td><td>нет</td></tr><tr><td>Деталь</td><td><code>GET</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Полное изменение</td><td><code>PUT</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Частичное изменение</td><td><code>PATCH</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>нет</td></tr><tr><td>Удаление</td><td><code>DELETE</code></td><td><code>/sensors/1/</code></td><td><code>204</code></td><td>да</td></tr></table>
+<ul><li><code>PUT</code> требует <strong>все</strong> обязательные поля (замена целиком).</li><li><code>PATCH</code> — только переданные поля (частичное обновление, <code>partial=True</code>).</li><li><code>POST</code> на коллекцию создаёт объект; <code>POST</code> на деталь — только для своих</li></ul>
+<p>  действий (<code>@action</code>), не для CRUD.<br>- Ошибки: <code>400</code> — невалидные данные, <code>401/403</code> — нет доступа,<br>  <code>404</code> — объекта нет, <code>405</code> — метод не разрешён.</p>
+<h2>Модель примера</h2>
+<pre># sensors/models.py
+from django.db import models
+
+class Sensor(models.Model):
+    name = models.CharField(max_length=100)
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+class Measurement(models.Model):
+    sensor = models.ForeignKey(
+        Sensor, on_delete=models.CASCADE, related_name="measurements"
+    )
+    temperature = models.FloatField()
+    created_at = models.DateTimeField(auto_now_add=True)</pre>
+<h2>Сериализаторы под CRUD</h2>
+<pre># sensors/serializers.py
+from rest_framework import serializers
+from .models import Measurement, Sensor
+
+class SensorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "description"]
+        read_only_fields = ["id"]
+
+class MeasurementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["temperature", "created_at"]
+
+class SensorDetailSerializer(serializers.ModelSerializer):
+    measurements = MeasurementSerializer(read_only=True, many=True)
+
+    class Meta:
+        model = Sensor
+        fields = ["id", "name", "description", "measurements"]</pre>
+<p>Почему несколько сериализаторов:<br>- список/создание — краткие поля;<br>- деталь — вложенные измерения;<br>- создание измерения — отдельный с <code>sensor</code> (иначе FK не заполнится).</p>
+<h2>Способ 1. APIView — вручную</h2>
+<pre>from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.shortcuts import get_object_or_404
+
+class SensorList(APIView):
+    def get(self, request):
+        sensors = Sensor.objects.all()
+        return Response(SensorSerializer(sensors, many=True).data)
+
+    def post(self, request):
+        serializer = SensorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+class SensorDetail(APIView):
+    def get_object(self, pk):
+        return get_object_or_404(Sensor, pk=pk)
+
+    def get(self, request, pk):
+        return Response(SensorDetailSerializer(self.get_object(pk)).data)
+
+    def put(self, request, pk):
+        serializer = SensorSerializer(self.get_object(pk), data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def patch(self, request, pk):
+        serializer = SensorSerializer(
+            self.get_object(pk), data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, pk):
+        self.get_object(pk).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)</pre>
+<p>Плюс: полный контроль. Минус: много повторов, легко забыть <code>raise_exception</code>,<br><code>partial</code>, <code>204</code> или обработку <code>404</code>.</p>
+<h2>Способ 2. mixins + GenericAPIView</h2>
+<pre>from rest_framework import mixins, generics
+
+class SensorList(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    generics.GenericAPIView,
+):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+
+    def get(self, request, *args, **kwargs):
+        return self.list(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        return self.create(request, *args, **kwargs)
+
+class SensorDetail(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    generics.GenericAPIView,
+):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorDetailSerializer
+
+    def get(self, request, *args, **kwargs):
+        return self.retrieve(request, *args, **kwargs)
+
+    def put(self, request, *args, **kwargs):
+        return self.update(request, *args, **kwargs)
+
+    def patch(self, request, *args, **kwargs):
+        return self.partial_update(request, *args, **kwargs)
+
+    def delete(self, request, *args, **kwargs):
+        return self.destroy(request, *args, **kwargs)</pre>
+<p>Миксины — «кубики» CRUD. Нужен только список? Бери <code>ListModelMixin</code>.<br>Такой стиль полезен, когда нужна нестандартная комбинация действий.</p>
+<h2>Способ 3. generics — готовые комбинации</h2>
+<pre>from rest_framework import generics
+
+class SensorListCreateView(generics.ListCreateAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+
+class SensorDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorDetailSerializer</pre>
+<table><tr><th>Класс</th><th>GET</th><th>POST</th><th>PUT</th><th>PATCH</th><th>DELETE</th></tr><tr><td><code>ListAPIView</code></td><td>список</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>CreateAPIView</code></td><td>—</td><td>создать</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>ListCreateAPIView</code></td><td>список</td><td>создать</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>RetrieveAPIView</code></td><td>деталь</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>UpdateAPIView</code></td><td>—</td><td>—</td><td>да</td><td>да</td><td>—</td></tr><tr><td><code>DestroyAPIView</code></td><td>—</td><td>—</td><td>—</td><td>—</td><td>да</td></tr><tr><td><code>RetrieveUpdateAPIView</code></td><td>деталь</td><td>—</td><td>да</td><td>да</td><td>—</td></tr><tr><td><code>RetrieveUpdateDestroyAPIView</code></td><td>деталь</td><td>—</td><td>да</td><td>да</td><td>да</td></tr></table>
+<p><strong>Это основной рабочий способ.</strong> 2 класса — весь CRUD.</p>
+<h2>Способ 4. ViewSet + router — максимум краткости</h2>
+<pre>from rest_framework import viewsets
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer</pre>
+<pre># urls.py
+from rest_framework import routers
+
+router = routers.DefaultRouter()
+router.register(r"sensors", SensorViewSet, basename="sensor")
+urlpatterns = [path("api/", include(router.urls))]</pre>
+<p><code>ModelViewSet</code> = list + create + retrieve + update + partial_update + destroy.<br>Читать только: <code>ReadOnlyModelViewSet</code> (list + retrieve).</p>
+<p>Когда ViewSet удобнее: много сущностей, одинаковые CRUD-правила, нужен<br>единый стиль URL. Когда generics: сложная логика на каждое действие.</p>
+<h2>Разные сериализаторы на чтение и запись</h2>
+<pre>class SensorRetrieveUpdateView(generics.RetrieveUpdateAPIView):
+    queryset = Sensor.objects.all()
+
+    def get_serializer_class(self):
+        if self.request.method in ("PUT", "PATCH"):
+            return SensorSerializer
+        return SensorDetailSerializer</pre>
+<h2>Создание измерения: FK и отдельный сериализатор</h2>
+<pre>class MeasurementCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["sensor", "temperature"]
+
+class MeasurementCreateView(generics.CreateAPIView):
+    queryset = Measurement.objects.all()
+    serializer_class = MeasurementCreateSerializer</pre>
+<p>Проверка:</p>
+<pre>curl -X POST http://127.0.0.1:8000/api/measurements/ \
+     -H "Content-Type: application/json" \
+     -d '{"sensor": 1, "temperature": 22.3}'
+# 201 {"sensor": 1, "temperature": 22.3}</pre>
+<p>Типичная ошибка: оставить в сериализаторе только <code>temperature</code> — тогда<br><code>sensor_id</code> пустой и БД вернёт <code>IntegrityError</code> (<code>500</code>).</p>
+<h2>Вложенное создание (writable nested)</h2>
+<p>По умолчанию вложенный сериализатор только для чтения. Чтобы создавать<br>датчик сразу с измерениями, переопределяют <code>create</code>:</p>
+<pre>class MeasurementInlineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Measurement
+        fields = ["temperature"]
+
+class SensorWriteSerializer(serializers.ModelSerializer):
+    measurements = MeasurementInlineSerializer(many=True)
+
+    class Meta:
+        model = Sensor
+        fields = ["name", "description", "measurements"]
+
+    def create(self, validated_data):
+        measurements = validated_data.pop("measurements", [])
+        sensor = Sensor.objects.create(**validated_data)
+        Measurement.objects.bulk_create(
+            [Measurement(sensor=sensor, **m) for m in measurements]
+        )
+        return sensor</pre>
+<ul><li><code>bulk_create</code> — быстро, но не вызывает <code>save()</code> и сигналы моделей.</li><li>Оберни в <code>transaction.atomic()</code>, если несколько связанных записей.</li></ul>
+<h2>Валидация при Update</h2>
+<p>Грабли: <code>validate_&lt;field&gt;()</code> и <code>validate()</code> вызываются и при <code>partial=True</code>,<br>но отсутствующих полей в <code>attrs</code> может не быть. Проверяй через <code>.get()</code>:</p>
+<pre>def validate(self, attrs):
+    temperature = attrs.get("temperature")
+    if temperature is not None and temperature &lt; -273.15:
+        raise serializers.ValidationError("Ниже абсолютного нуля нельзя")
+    return attrs</pre>
+<h2>Удаление</h2>
+<pre>class SensorDestroyView(generics.DestroyAPIView):
+    queryset = Sensor.objects.all()</pre>
+<ul><li>ответ <code>204 No Content</code> без тела;</li><li><code>on_delete=CASCADE</code> удалит связанные измерения;</li><li>«мягкое удаление»: поле <code>is_deleted</code> + <code>get_queryset().filter(is_deleted=False)</code></li></ul>
+<p>  или библиотека <code>django-safedelete</code>.</p>
+<h2>CRUD и права</h2>
+<pre>from rest_framework import permissions
+
+class IsOwnerOrReadOnly(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return obj.owner == request.user
+
+class SensorViewSet(viewsets.ModelViewSet):
+    queryset = Sensor.objects.all()
+    serializer_class = SensorSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)</pre>
+<ul><li><code>has_permission</code> — проверка до доступа к объекту (например, «вошёл ли»);</li><li><code>has_object_permission</code> — проверка для конкретного объекта (владелец).</li><li>В <code>get_queryset()</code> фильтруй по пользователю, чтобы чужие id давали <code>404</code>,</li></ul>
+<p>  а не <code>403</code> (не раскрываем существование объектов).</p>
+<h2>CRUD-тесты</h2>
+<pre>from django.contrib.auth.models import User
+from django.urls import reverse
+from rest_framework.test import APITestCase
+from .models import Sensor
+
+class SensorCRUDTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("tester", password="pass12345")
+        self.client.force_authenticate(self.user)
+        self.sensor = Sensor.objects.create(name="ESP32")
+
+    def test_create(self):
+        r = self.client.post(reverse("sensor-list"), {"name": "New"})
+        self.assertEqual(r.status_code, 201)
+
+    def test_read(self):
+        r = self.client.get(reverse("sensor-detail", args=[self.sensor.pk]))
+        self.assertEqual(r.status_code, 200)
+
+    def test_update(self):
+        r = self.client.patch(
+            reverse("sensor-detail", args=[self.sensor.pk]),
+            {"description": "Балкон"},
+        )
+        self.assertEqual(r.status_code, 200)
+        self.sensor.refresh_from_db()
+        self.assertEqual(self.sensor.description, "Балкон")
+
+    def test_delete(self):
+        r = self.client.delete(reverse("sensor-detail", args=[self.sensor.pk]))
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Sensor.objects.filter(pk=self.sensor.pk).exists())</pre>
+<p>Запуск: <code>python manage.py test</code>.</p>
+<h2>Чек-лист CRUD</h2>
+<ul><li>[ ] Для каждого действия выбран осознанный способ (generics / ViewSet / APIView).</li><li>[ ] <code>POST</code> возвращает <code>201</code>, <code>DELETE</code> — <code>204</code>.</li><li>[ ] <code>PATCH</code> работает без обязательных полей (<code>partial=True</code>).</li><li>[ ] Для FK-объекта есть поле в сериализаторе создания.</li><li>[ ] Заданы <code>permission_classes</code>; владелец ставится в <code>perform_create</code>.</li><li>[ ] <code>get_queryset()</code> ограничивает выборку (чужие объекты → <code>404</code>).</li><li>[ ] Ошибки валидации дают <code>400</code>, а не <code>500</code>.</li><li>[ ] Есть тесты на create/read/update/delete и на запрет без авторизации.</li></ul>
+<h2>Источники</h2>
+<ul><li>Generic views: https://www.django-rest-framework.org/api-guide/generic-views/</li><li>Mixins: https://www.django-rest-framework.org/api-guide/generic-views/#mixins</li><li>ViewSets: https://www.django-rest-framework.org/api-guide/viewsets/</li><li>Routers: https://www.django-rest-framework.org/api-guide/routers/</li><li>Status codes: https://www.django-rest-framework.org/api-guide/status-codes/</li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>
