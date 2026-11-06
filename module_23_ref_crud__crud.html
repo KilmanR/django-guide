@@ -39,7 +39,7 @@
 </header>
 <main class="wrap">
 <nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#dokumentaciya">Документация</a> <span class="sep">/</span> <span class="here">CRUD в Django REST Framework — справочник</span></nav><h1>CRUD в Django REST Framework — справочник</h1>
-<p>CRUD = Create, Read, Update, Delete. В REST каждому действию соответствует<br>HTTP-метод и URL. Этот справочник — про то, как реализовать CRUD в DRF<br>четырьмя способами и не наступить на грабли.</p>
+<p>CRUD = Create, Read, Update, Delete. В REST каждому действию соответствует<br>HTTP-метод и URL. Этот справочник — про то, как реализовать CRUD в DRF<br>пятью способами и не наступить на грабли.</p>
 <h2>REST-семантика</h2>
 <table><tr><th>Действие</th><th>Метод</th><th>URL</th><th>Успех</th><th>Идемпотентно</th></tr><tr><td>Список</td><td><code>GET</code></td><td><code>/sensors/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Создание</td><td><code>POST</code></td><td><code>/sensors/</code></td><td><code>201</code></td><td>нет</td></tr><tr><td>Деталь</td><td><code>GET</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Полное изменение</td><td><code>PUT</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>да</td></tr><tr><td>Частичное изменение</td><td><code>PATCH</code></td><td><code>/sensors/1/</code></td><td><code>200</code></td><td>нет</td></tr><tr><td>Удаление</td><td><code>DELETE</code></td><td><code>/sensors/1/</code></td><td><code>204</code></td><td>да</td></tr></table>
 <ul><li><code>PUT</code> требует <strong>все</strong> обязательные поля (замена целиком).</li><li><code>PATCH</code> — только переданные поля (частичное обновление, <code>partial=True</code>).</li><li><code>POST</code> на коллекцию создаёт объект; <code>POST</code> на деталь — только для своих</li></ul>
@@ -85,7 +85,73 @@ class SensorDetailSerializer(serializers.ModelSerializer):
         model = Sensor
         fields = ["id", "name", "description", "measurements"]</pre>
 <p>Почему несколько сериализаторов:<br>- список/создание — краткие поля;<br>- деталь — вложенные измерения;<br>- создание измерения — отдельный с <code>sensor</code> (иначе FK не заполнится).</p>
-<h2>Способ 1. APIView — вручную</h2>
+<h2>Способ 1. FBV — <code>@api_view</code></h2>
+<p>Официальная документация DRF: <a href="https://www.django-rest-framework.org/api-guide/views/#function-based-views">Function Based Views</a>.</p>
+<p><code>@api_view</code> оборачивает обычную функцию: она получает DRF <code>Request</code><br>и возвращает DRF <code>Response</code>. Аргумент декоратора — список разрешённых<br>HTTP-методов. Если аргумент не указать, разрешён только <code>GET</code>, остальные<br>методы получат <code>405 Method Not Allowed</code>.</p>
+<p>Минимальная схема из документации:</p>
+<pre>from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+@api_view(["GET", "POST"])
+def hello_world(request):
+    if request.method == "POST":
+        return Response({"message": "Got some data!", "data": request.data})
+    return Response({"message": "Hello, world!"})</pre>
+<p>CRUD на FBV для модели <code>Sensor</code>:</p>
+<pre>from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+@api_view(["GET", "POST"])
+def sensor_list(request):
+    if request.method == "GET":
+        sensors = Sensor.objects.all()
+        return Response(SensorSerializer(sensors, many=True).data)
+
+    serializer = SensorSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+@api_view(["GET", "PUT", "PATCH", "DELETE"])
+def sensor_detail(request, pk):
+    sensor = get_object_or_404(Sensor, pk=pk)
+
+    if request.method == "GET":
+        return Response(SensorDetailSerializer(sensor).data)
+
+    if request.method == "DELETE":
+        sensor.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = SensorSerializer(
+        sensor,
+        data=request.data,
+        partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)</pre>
+<pre># urls.py
+from django.urls import path
+from .views import sensor_detail, sensor_list
+
+urlpatterns = [
+    path("api/sensors/", sensor_list),
+    path("api/sensors/&lt;int:pk&gt;/", sensor_detail),
+]</pre>
+<p>Политики API (<code>permission_classes</code>, <code>authentication_classes</code>,<br><code>throttle_classes</code> и другие) задаются декораторами. Они должны идти<br><strong>после</strong> <code>@api_view</code>, то есть ниже него:</p>
+<pre>from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def sensor_list(request):
+    ...</pre>
+<p>Когда FBV уместен:<br>- один-два нестандартных endpoint: вебхук, healthcheck, агрегация;<br>- нужен полный контроль над обработкой метода и ответа;<br>- логика не раскладывается на стандартные CRUD-классы.</p>
+<p>Минусы: ручная обработка методов, <code>404</code>, статусов и валидации; для<br>стандартного CRUD на модель generics или ViewSet короче. FBV — не «хуже»<br>CBV, а другой инструмент: официальная документация прямо приводит цитату<br>«говорить, что class-based views всегда лучше, — ошибка».</p>
+<h2>Способ 2. APIView — вручную</h2>
 <pre>from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -127,7 +193,7 @@ class SensorDetail(APIView):
         self.get_object(pk).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)</pre>
 <p>Плюс: полный контроль. Минус: много повторов, легко забыть <code>raise_exception</code>,<br><code>partial</code>, <code>204</code> или обработку <code>404</code>.</p>
-<h2>Способ 2. mixins + GenericAPIView</h2>
+<h2>Способ 3. mixins + GenericAPIView</h2>
 <pre>from rest_framework import mixins, generics
 
 class SensorList(
@@ -165,7 +231,7 @@ class SensorDetail(
     def delete(self, request, *args, **kwargs):
         return self.destroy(request, *args, **kwargs)</pre>
 <p>Миксины — «кубики» CRUD. Нужен только список? Бери <code>ListModelMixin</code>.<br>Такой стиль полезен, когда нужна нестандартная комбинация действий.</p>
-<h2>Способ 3. generics — готовые комбинации</h2>
+<h2>Способ 4. generics — готовые комбинации</h2>
 <pre>from rest_framework import generics
 
 class SensorListCreateView(generics.ListCreateAPIView):
@@ -177,7 +243,7 @@ class SensorDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = SensorDetailSerializer</pre>
 <table><tr><th>Класс</th><th>GET</th><th>POST</th><th>PUT</th><th>PATCH</th><th>DELETE</th></tr><tr><td><code>ListAPIView</code></td><td>список</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>CreateAPIView</code></td><td>—</td><td>создать</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>ListCreateAPIView</code></td><td>список</td><td>создать</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>RetrieveAPIView</code></td><td>деталь</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td><code>UpdateAPIView</code></td><td>—</td><td>—</td><td>да</td><td>да</td><td>—</td></tr><tr><td><code>DestroyAPIView</code></td><td>—</td><td>—</td><td>—</td><td>—</td><td>да</td></tr><tr><td><code>RetrieveUpdateAPIView</code></td><td>деталь</td><td>—</td><td>да</td><td>да</td><td>—</td></tr><tr><td><code>RetrieveUpdateDestroyAPIView</code></td><td>деталь</td><td>—</td><td>да</td><td>да</td><td>да</td></tr></table>
 <p><strong>Это основной рабочий способ.</strong> 2 класса — весь CRUD.</p>
-<h2>Способ 4. ViewSet + router — максимум краткости</h2>
+<h2>Способ 5. ViewSet + router — максимум краткости</h2>
 <pre>from rest_framework import viewsets
 
 class SensorViewSet(viewsets.ModelViewSet):
@@ -301,9 +367,9 @@ class SensorCRUDTests(APITestCase):
         self.assertFalse(Sensor.objects.filter(pk=self.sensor.pk).exists())</pre>
 <p>Запуск: <code>python manage.py test</code>.</p>
 <h2>Чек-лист CRUD</h2>
-<ul><li>[ ] Для каждого действия выбран осознанный способ (generics / ViewSet / APIView).</li><li>[ ] <code>POST</code> возвращает <code>201</code>, <code>DELETE</code> — <code>204</code>.</li><li>[ ] <code>PATCH</code> работает без обязательных полей (<code>partial=True</code>).</li><li>[ ] Для FK-объекта есть поле в сериализаторе создания.</li><li>[ ] Заданы <code>permission_classes</code>; владелец ставится в <code>perform_create</code>.</li><li>[ ] <code>get_queryset()</code> ограничивает выборку (чужие объекты → <code>404</code>).</li><li>[ ] Ошибки валидации дают <code>400</code>, а не <code>500</code>.</li><li>[ ] Есть тесты на create/read/update/delete и на запрет без авторизации.</li></ul>
+<ul><li>[ ] Для каждого действия выбран осознанный способ (FBV / APIView / generics / ViewSet).</li><li>[ ] <code>POST</code> возвращает <code>201</code>, <code>DELETE</code> — <code>204</code>.</li><li>[ ] <code>PATCH</code> работает без обязательных полей (<code>partial=True</code>).</li><li>[ ] Для FK-объекта есть поле в сериализаторе создания.</li><li>[ ] Заданы <code>permission_classes</code>; владелец ставится в <code>perform_create</code>.</li><li>[ ] <code>get_queryset()</code> ограничивает выборку (чужие объекты → <code>404</code>).</li><li>[ ] Ошибки валидации дают <code>400</code>, а не <code>500</code>.</li><li>[ ] Есть тесты на create/read/update/delete и на запрет без авторизации.</li></ul>
 <h2>Источники</h2>
-<ul><li>Generic views: https://www.django-rest-framework.org/api-guide/generic-views/</li><li>Mixins: https://www.django-rest-framework.org/api-guide/generic-views/#mixins</li><li>ViewSets: https://www.django-rest-framework.org/api-guide/viewsets/</li><li>Routers: https://www.django-rest-framework.org/api-guide/routers/</li><li>Status codes: https://www.django-rest-framework.org/api-guide/status-codes/</li></ul>
+<ul><li>Views и FBV: https://www.django-rest-framework.org/api-guide/views/</li><li><code>@api_view</code>: https://www.django-rest-framework.org/api-guide/views/#api_view</li><li>API policy decorators: https://www.django-rest-framework.org/api-guide/views/#api-policy-decorators</li><li>Generic views: https://www.django-rest-framework.org/api-guide/generic-views/</li><li>Mixins: https://www.django-rest-framework.org/api-guide/generic-views/#mixins</li><li>ViewSets: https://www.django-rest-framework.org/api-guide/viewsets/</li><li>Routers: https://www.django-rest-framework.org/api-guide/routers/</li><li>Status codes: https://www.django-rest-framework.org/api-guide/status-codes/</li></ul>
 <footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
  <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
 </main>
