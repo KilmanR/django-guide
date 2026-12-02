@@ -64,7 +64,12 @@
 <hr>
 <h2>3. Что нужно на сервере (кратко)</h2>
 <p>Подробно — в module_29. Минимум для деплоя Django без Docker:</p>
-<ul><li>Ubuntu VPS и доступ по ssh.</li><li>Пользователь с <code>sudo</code>.</li><li>Пакеты: <code>python3-venv</code>, <code>python3-pip</code>, <code>postgresql</code>, <code>nginx</code>, <code>git</code>, <code>expect</code> (если деплой через <code>.exp</code>).</li><li>База PostgreSQL и пользователь БД.</li><li>Код: <code>git clone</code>.</li><li>Виртуальное окружение: <code>python3 -m venv venv</code>, <code>pip install -r requirements.txt</code>.</li><li>Файл <code>.env</code> с переменными окружения.</li><li>Проверка: <code>python manage.py runserver</code>.</li><li>Gunicorn как systemd-сервис: <code>/etc/systemd/system/gunicorn.service</code>.</li><li>Nginx: конфиг в <code>/etc/nginx/sites-available/</code>, симлинк в <code>sites-enabled/</code>.</li></ul>
+<ul><li>Ubuntu VPS и доступ по ssh.</li><li>Пользователь с <code>sudo</code>.</li><li>Пакеты: <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>git</code>, <code>expect</code> (команда из лекции — ниже).</li><li>База PostgreSQL и пользователь БД.</li><li>Код: <code>git clone</code>.</li><li>Виртуальное окружение: <code>python3 -m venv venv</code>, <code>pip install -r requirements.txt</code>.</li><li>Файл <code>.env</code> с переменными окружения.</li><li>Проверка: <code>python manage.py runserver</code>.</li><li>Gunicorn как systemd-сервис: <code>/etc/systemd/system/gunicorn.service</code>.</li><li>Nginx: конфиг в <code>/etc/nginx/sites-available/</code>, симлинк в <code>sites-enabled/</code>.</li></ul>
+<p>Команда установки пакетов из лекции (Ubuntu 22.04, скриншот преподавателя):</p>
+<pre>sudo apt update
+sudo apt install python3-pip python3-venv postgresql nginx expect</pre>
+<table><tr><th>Пакет</th><th>Зачем</th></tr><tr><td><code>python3-pip</code></td><td>установка Python-зависимостей из <code>requirements.txt</code></td></tr><tr><td><code>python3-venv</code></td><td>виртуальное окружение для проекта</td></tr><tr><td><code>postgresql</code></td><td>база данных для Django</td></tr><tr><td><code>nginx</code></td><td>веб-сервер и reverse proxy перед Gunicorn</td></tr><tr><td><code>expect</code></td><td>автоматизация интерактивных команд при деплое (<code>.exp</code>)</td></tr></table>
+<p><code>git</code> в этом списке нет, но если его нет на сервере — <code>sudo apt install git</code>.</p>
 <p>Команды запуска сервисов:</p>
 <pre>sudo systemctl start gunicorn
 sudo systemctl enable gunicorn
@@ -274,13 +279,23 @@ ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS').split(',')</pre>
 <h2>8. Грабли, на которые легко наступить</h2>
 <table><tr><th>Симптом</th><th>Причина</th><th>Решение</th></tr><tr><td><code>SECRET_KEY</code> = <code>None</code></td><td>секрет не создан или имя не совпадает</td><td>проверить <code>secrets.SECRET</code> и <code>SECRET_KEY</code></td></tr><tr><td><code>ALLOWED_HOSTS</code> падает с <code>AttributeError</code></td><td>переменная не задана, а код вызывает <code>.split</code></td><td>задать переменную или дать дефолт: <code>os.getenv('ALLOWED_HOSTS', 'localhost').split(',')</code></td></tr><tr><td><code>DEBUG=False</code> работает как <code>True</code></td><td><code>os.getenv</code> возвращает строку, <code>"False"</code> — truthy</td><td><code>DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'</code></td></tr><tr><td><code>could not translate host name</code></td><td>неверный <code>DB_HOST</code></td><td>для service в CI — <code>localhost</code> или имя сервиса</td></tr><tr><td><code>password authentication failed</code></td><td><code>DB_PASSWORD</code> не совпадает с паролем контейнера</td><td>согласовать <code>POSTGRES_PASSWORD</code> и <code>DB_PASSWORD</code></td></tr><tr><td>тесты падают, а локально проходят</td><td>в CI другие env/БД</td><td>смотреть лог шага, сверить переменные</td></tr><tr><td><code>flake8: command not found</code></td><td>пакет не установлен</td><td>добавить в <code>requirements.txt</code> или <code>requirements-dev.txt</code></td></tr><tr><td><code>expect: command not found</code></td><td>на сервере нет expect</td><td><code>sudo apt install expect</code></td></tr><tr><td><code>Permission denied (publickey)</code></td><td>неверный ключ/пользователь</td><td>проверить <code>SSH_USER</code>, ключ, <code>authorized_keys</code></td></tr><tr><td>деплой прошёл, а сайт старый</td><td>не перезапущен gunicorn/nginx</td><td>добавить <code>systemctl restart gunicorn</code> в скрипт</td></tr></table>
 <hr>
-<h2>9. Деплой через <code>expect</code></h2>
-<h3>Что такое <code>expect</code></h3>
-<p><code>expect</code> — программа для автоматизации интерактивных команд. Она «слушает» вывод процесса и отправляет ответы, когда появляется приглашение (например, <code>password:</code>).</p>
-<p>Важно: <code>expect</code> — <strong>не pip-пакет</strong>, а системная утилита (Tcl). Ставится на сервер:</p>
+<h2>9. Деплой через <code>expect</code> (версия из курса)</h2>
+<h3>Установка: системный пакет из apt</h3>
+<p>В лекции <code>expect</code> ставится не через pip, а штатным пакетом Ubuntu — одной командой с остальным софтом:</p>
 <pre>sudo apt update
-sudo apt install expect</pre>
-<p>В Python есть pip-аналог — <code>pexpect</code>. Если в учебном проекте в <code>requirements.txt</code> светился <code>pexpect</code>, значит там деплой-скрипт был на Python, а не на Tcl. Оба варианта ниже.</p>
+sudo apt install python3-pip python3-venv postgresql nginx expect</pre>
+<p>Это ровно та версия со скриншота: <code>expect</code> из репозитория Ubuntu 22.04, пакет <code>5.45.4-2build1</code>. Ставится в систему, а не в виртуальное окружение проекта.</p>
+<h3>Что именно ставит apt</h3>
+<p><code>expect</code> — отдельная программа на Tcl для автоматизации интерактивных команд. Она «слушает» вывод процесса и отправляет ответы, когда появляется приглашение (например, <code>password:</code>).</p>
+<ul><li>Бинарник: <code>/usr/bin/expect</code>.</li><li>Сценарии: файлы с расширением <code>.exp</code>.</li><li>Зависимости: <code>tcl8.6</code>, <code>libtcl8.6</code> (ставятся автоматически).</li><li>Версия в Ubuntu 22.04: <code>5.45.4-2build1</code>.</li></ul>
+<p>Проверка после установки:</p>
+<pre>expect -v          # expect version 5.45.4
+which expect       # /usr/bin/expect
+dpkg -l expect     # строка пакета в dpkg</pre>
+<p><code>expect -v</code> должен ответить <code>expect version 5.45.4</code>. Если команда не найдена — пакет не установился или установился в другое окружение.</p>
+<h3>Зачем он нужен в деплое</h3>
+<p>Обычный <code>deploy.sh</code> не умеет отвечать на вопросы вроде <code>[sudo] password for user:</code>. <code>expect</code> умеет: он ждёт приглашение и отправляет заранее заданный ответ. Поэтому в лекции деплой запускается как <code>expect /home/amuzhev/django_cicd/deploy.exp</code>.</p>
+<p>Важно: <code>expect</code> нужен <strong>на сервере</strong>, а не на GitHub runner. <code>appleboy/ssh-action</code> подключается к серверу и уже там выполняет <code>script</code>.</p>
 <p>В архиве <code>webpy-150-cicd.zip</code> самого <code>deploy.exp</code> нет — есть только вызов. Поэтому шаблон ниже.</p>
 <h3>Шаблон <code>deploy.exp</code></h3>
 <p>Файл лежит на сервере, например <code>/home/amuzhev/django_cicd/deploy.exp</code>:</p>
@@ -324,8 +339,8 @@ expect {
     eof
 }</pre>
 <p>Лучше не хранить пароль от GitHub, а настроить deploy key или токен с ограниченными правами.</p>
-<h3>Вариант на <code>pexpect</code> (Python)</h3>
-<p>Если не хочется ставить Tcl-<code>expect</code>:</p>
+<h3>Необязательно: Python-аналог <code>pexpect</code></h3>
+<p>В курсе используется системный <code>expect</code> из apt. <code>pexpect</code> — pip-пакет с похожей идеей: если не хочется ставить Tcl-<code>expect</code>, деплой-скрипт можно написать на Python. Для этого проекта он не нужен.</p>
 <pre>import os
 import pexpect
 
@@ -347,7 +362,7 @@ if child.match is not pexpect.EOF:
 
 child.close()
 raise SystemExit(child.exitstatus)</pre>
-<p>Установка:</p>
+<p>Установка (в venv проекта, если выбран этот вариант):</p>
 <pre>pip install pexpect</pre>
 <h3>Проще без expect</h3>
 <p>Если интерактивных приглашений нет, <code>expect</code> не нужен. Достаточно положить на сервер обычный <code>deploy.sh</code>:</p>
@@ -504,7 +519,7 @@ sudo systemctl restart gunicorn
 sudo systemctl status gunicorn</pre>
 <hr>
 <h2>12. Чек-лист перед первым запуском</h2>
-<ul><li>Репозиторий на GitHub создан, код запушен.</li><li>В <code>.github/workflows/ci.yml</code> правильная ветка в <code>on.push.branches</code>.</li><li><code>requirements.txt</code> содержит Django, DRF, драйвер БД, линтер (<code>ruff</code>).</li><li>Все секреты созданы, имена совпадают с workflow.</li><li><code>DEBUG</code> приводится к bool, <code>ALLOWED_HOSTS</code> не падает без переменной.</li><li><code>services.postgresql</code> использует те же <code>DB_NAME</code>/<code>DB_USER</code>/<code>DB_PASSWORD</code>, что и Django.</li><li><code>DB_HOST</code> для сервиса — <code>localhost</code> (или имя сервиса).</li><li>На сервере установлены <code>git</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>expect</code> (если нужен).</li><li><code>deploy.sh</code>/<code>deploy.exp</code> лежит на сервере, исполняемый, с правильными путями.</li><li><code>sudo systemctl restart gunicorn</code> срабатывает без интерактивного пароля (sudoers/NOPASSWD или <code>expect</code>).</li><li>Сайт открывается по домену, статика отдаётся, миграции применились.</li></ul>
+<ul><li>Репозиторий на GitHub создан, код запушен.</li><li>В <code>.github/workflows/ci.yml</code> правильная ветка в <code>on.push.branches</code>.</li><li><code>requirements.txt</code> содержит Django, DRF, драйвер БД, линтер (<code>ruff</code>).</li><li>Все секреты созданы, имена совпадают с workflow.</li><li><code>DEBUG</code> приводится к bool, <code>ALLOWED_HOSTS</code> не падает без переменной.</li><li><code>services.postgresql</code> использует те же <code>DB_NAME</code>/<code>DB_USER</code>/<code>DB_PASSWORD</code>, что и Django.</li><li><code>DB_HOST</code> для сервиса — <code>localhost</code> (или имя сервиса).</li><li>На сервере установлены <code>git</code>, <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>expect</code> (apt, если деплой через <code>.exp</code>).</li><li><code>deploy.sh</code>/<code>deploy.exp</code> лежит на сервере, исполняемый, с правильными путями.</li><li><code>sudo systemctl restart gunicorn</code> срабатывает без интерактивного пароля (sudoers/NOPASSWD или <code>expect</code>).</li><li>Сайт открывается по домену, статика отдаётся, миграции применились.</li></ul>
 <hr>
 <h2>13. Полезные ссылки</h2>
 <ul><li>GitHub Actions: https://docs.github.com/en/actions</li><li>Синтаксис workflow: https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions</li><li><code>appleboy/ssh-action</code>: https://github.com/appleboy/ssh-action</li><li>Ruff: https://docs.astral.sh/ruff/</li><li>Django deployment checklist: https://docs.djangoproject.com/en/stable/howto/deployment/checklist/</li><li>Развертывание проекта (module_29): https://kilmanr.github.io/django-guide/module_29_ref_deploy__deploy.html</li><li>CI/CD и GitHub Actions в гайде (module_30): https://kilmanr.github.io/django-guide/module_30_ref_cicd__cicd.html</li></ul>
