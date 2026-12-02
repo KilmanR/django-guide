@@ -296,6 +296,12 @@ dpkg -l expect     # строка пакета в dpkg</pre>
 <h3>Зачем он нужен в деплое</h3>
 <p>Обычный <code>deploy.sh</code> не умеет отвечать на вопросы вроде <code>[sudo] password for user:</code>. <code>expect</code> умеет: он ждёт приглашение и отправляет заранее заданный ответ. Поэтому в лекции деплой запускается как <code>expect /home/amuzhev/django_cicd/deploy.exp</code>.</p>
 <p>Важно: <code>expect</code> нужен <strong>на сервере</strong>, а не на GitHub runner. <code>appleboy/ssh-action</code> подключается к серверу и уже там выполняет <code>script</code>.</p>
+<h3><code>expect</code> не даёт прав sudo</h3>
+<p>Не путать: <code>expect</code> не повышает привилегии. Права даёт <code>sudo</code> по правилам <code>/etc/sudoers</code>, а <code>expect</code> только автоматически вводит пароль или отвечает <code>yes/no</code> на приглашение. Если у пользователя нет права на команду — <code>expect</code> не поможет.</p>
+<p>То есть цепочка такая: пользователь → <code>sudo</code> проверяет права → просит пароль → <code>expect</code> вводит пароль → команда выполняется с правами root.</p>
+<p>Из этого следуют риски и альтернативы:</p>
+<ul><li>пароль или секрет должен быть доступен скрипту (обычно через переменную окружения) — это потенциальная утечка;</li><li>безопаснее разрешить конкретную команду без пароля: <code>deploy ALL=(ALL) NOPASSWD: /bin/systemctl restart gunicorn</code>;</li><li>или запускать сервис от пользователя, у которого уже есть нужные права, и не использовать <code>sudo</code> в деплое.</li></ul>
+<p><code>expect</code> — универсальный «автопилот» для интерактивных программ: <code>sudo</code>, <code>ssh</code>, <code>git</code>, <code>passwd</code>, <code>rsync</code> и т.п. Но права он не выдаёт, только отвечает на вопросы.</p>
 <p>В архиве <code>webpy-150-cicd.zip</code> самого <code>deploy.exp</code> нет — есть только вызов. Поэтому шаблон ниже.</p>
 <h3>Шаблон <code>deploy.exp</code></h3>
 <p>Файл лежит на сервере, например <code>/home/amuzhev/django_cicd/deploy.exp</code>:</p>
