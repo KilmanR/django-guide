@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CI/CD и GitHub Actions (WEBPY-150) — шпаргалка — django-guide</title>
-<meta name="description" content="django-guide · CI/CD и GitHub Actions (WEBPY-150) — шпаргалка — шпаргалка команд, документация и туториалы по Django на русском.">
-<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, CI/CD и GitHub Actions (WEBPY-150) — шпаргалка, on русском, github pages">
+<title>CI/CD и GitHub Actions — шпаргалка — django-guide</title>
+<meta name="description" content="django-guide · CI/CD и GitHub Actions — шпаргалка — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, CI/CD и GitHub Actions — шпаргалка, on русском, github pages">
 <meta name="author" content="Big Pickle и Саша">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="django-guide">
-<meta property="og:title" content="CI/CD и GitHub Actions (WEBPY-150) — шпаргалка — django-guide">
-<meta property="og:description" content="django-guide · CI/CD и GitHub Actions (WEBPY-150) — шпаргалка — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:title" content="CI/CD и GitHub Actions — шпаргалка — django-guide">
+<meta property="og:description" content="django-guide · CI/CD и GitHub Actions — шпаргалка — шпаргалка команд, документация и туториалы по Django на русском.">
 <meta property="og:url" content="https://kilmanr.github.io/django-guide/">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
@@ -38,10 +38,11 @@
   </div>
 </header>
 <main class="wrap">
-<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">CI/CD и GitHub Actions (WEBPY-150) — шпаргалка</span></nav><h1>CI/CD и GitHub Actions (WEBPY-150) — шпаргалка</h1>
-<p>Краткий конспект по лекции «CI/CD» (Александр Мужев, Нетология) и разбор рабочего workflow из архива <code>webpy-150-cicd.zip</code> (Django + DRF, проект «Склады и товары»). Это именно шпаргалка: что за файлы, что означает каждая строка, как настроить секреты и деплой, чем заменить <code>flake8</code> на <code>ruff</code>.</p>
-<p>Источники:</p>
-<ul><li>PDF: <code>webpy-122_CI_CD.pdf</code> (27 слайдов, теория + скриншоты).</li><li>Архив: <code>webpy-150-cicd.zip</code> → <code>.github/workflows/ci.yml</code>, Django-проект <code>django_cicd</code>.</li><li>Подробный деплой сервера: раздел гайда «Развертывание проекта (WEBPY-122)» — https://kilmanr.github.io/django-guide/module_29_ref_deploy__deploy.html</li></ul>
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">CI/CD и GitHub Actions — шпаргалка</span></nav><h1>CI/CD и GitHub Actions — шпаргалка</h1>
+<p>Практическая шпаргалка по CI/CD и GitHub Actions на примере Django + DRF проекта: что за файлы, что означает каждая строка, как настроить секреты и деплой, чем заменить <code>flake8</code> на <code>ruff</code>.</p>
+<p>Что разбираем:</p>
+<ul><li>Полный <code>ci.yml</code>: тесты, линтер, сервис PostgreSQL, деплой по ssh.</li><li>Настройку секретов и типичные грабли.</li><li>Деплой через <code>expect</code>/<code>pexpect</code> и обычный <code>deploy.sh</code>.</li><li>Переход с <code>flake8</code> на <code>ruff</code>.</li><li>Подробный деплой сервера: раздел гайда «Развертывание проекта» — https://kilmanr.github.io/django-guide/module_29_ref_deploy__deploy.html</li></ul>
+<p>В примерах используется путь <code>/home/deploy/django_cicd</code> — замени его на свой.</p>
 <hr>
 <h2>1. Что такое CI/CD</h2>
 <p><strong>CI (Continuous Integration, непрерывная интеграция)</strong> — код часто сливают в общую ветку, и на каждый коммит автоматически запускаются проверки: линтер, тесты, сборка.</p>
@@ -59,13 +60,13 @@
 <h3>Два типичных сценария</h3>
 <p><strong>С Docker:</strong></p>
 <ul><li>создать репозиторий на GitHub;</li><li>запушить код с тестами и линтером;</li><li>настроить CI: тесты + линтер;</li><li>собрать Docker-образ;</li><li>развернуть образ на сервере.</li></ul>
-<p><strong>Без Docker (как в архиве):</strong></p>
+<p><strong>Без Docker:</strong></p>
 <ul><li>создать репозиторий на GitHub;</li><li>запушить код с тестами и линтером;</li><li>настроить CI: тесты + линтер;</li><li>развернуть проект на сервере по ssh.</li></ul>
 <hr>
 <h2>3. Что нужно на сервере (кратко)</h2>
 <p>Подробно — в module_29. Минимум для деплоя Django без Docker:</p>
-<ul><li>Ubuntu VPS и доступ по ssh.</li><li>Пользователь с <code>sudo</code>.</li><li>Пакеты: <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>git</code>, <code>expect</code> (команда из лекции — ниже).</li><li>База PostgreSQL и пользователь БД.</li><li>Код: <code>git clone</code>.</li><li>Виртуальное окружение: <code>python3 -m venv venv</code>, <code>pip install -r requirements.txt</code>.</li><li>Файл <code>.env</code> с переменными окружения.</li><li>Проверка: <code>python manage.py runserver</code>.</li><li>Gunicorn как systemd-сервис: <code>/etc/systemd/system/gunicorn.service</code>.</li><li>Nginx: конфиг в <code>/etc/nginx/sites-available/</code>, симлинк в <code>sites-enabled/</code>.</li></ul>
-<p>Команда установки пакетов из лекции (Ubuntu 22.04, скриншот преподавателя):</p>
+<ul><li>Ubuntu VPS и доступ по ssh.</li><li>Пользователь с <code>sudo</code>.</li><li>Пакеты: <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>git</code>, <code>expect</code> (см. раздел 9).</li><li>База PostgreSQL и пользователь БД.</li><li>Код: <code>git clone</code>.</li><li>Виртуальное окружение: <code>python3 -m venv venv</code>, <code>pip install -r requirements.txt</code>.</li><li>Файл <code>.env</code> с переменными окружения.</li><li>Проверка: <code>python manage.py runserver</code>.</li><li>Gunicorn как systemd-сервис: <code>/etc/systemd/system/gunicorn.service</code>.</li><li>Nginx: конфиг в <code>/etc/nginx/sites-available/</code>, симлинк в <code>sites-enabled/</code>.</li></ul>
+<p>Команда установки пакетов (Ubuntu 22.04):</p>
 <pre>sudo apt update
 sudo apt install python3-pip python3-venv postgresql nginx expect</pre>
 <table><tr><th>Пакет</th><th>Зачем</th></tr><tr><td><code>python3-pip</code></td><td>установка Python-зависимостей из <code>requirements.txt</code></td></tr><tr><td><code>python3-venv</code></td><td>виртуальное окружение для проекта</td></tr><tr><td><code>postgresql</code></td><td>база данных для Django</td></tr><tr><td><code>nginx</code></td><td>веб-сервер и reverse proxy перед Gunicorn</td></tr><tr><td><code>expect</code></td><td>автоматизация интерактивных команд при деплое (<code>.exp</code>)</td></tr></table>
@@ -91,7 +92,7 @@ sudo systemctl reload nginx</pre>
   workflow_dispatch:   # кнопка «Run workflow» вручную</pre>
 <p><code>branches</code> — в каких ветках событие запускает интеграцию. Например, <code>develop</code> собирается на тестовый сервер, а <code>main</code> — на продакшен.</p>
 <hr>
-<h2>5. Полный <code>ci.yml</code> из архива</h2>
+<h2>5. Полный пример <code>ci.yml</code></h2>
 <p>Файл <code>.github/workflows/ci.yml</code>:</p>
 <pre>name: Testing and deployment
 
@@ -163,7 +164,7 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           password: ${{ secrets.SSH_PASSWORD }}
-          script: expect /home/amuzhev/django_cicd/deploy.exp</pre>
+          script: expect /home/deploy/django_cicd/deploy.exp</pre>
 <hr>
 <h2>6. Разбор по строкам</h2>
 <h3><code>name</code></h3>
@@ -212,7 +213,7 @@ jobs:
 <p>Ставит нужную версию Python. Версия должна совпадать с той, под которую написан проект. Для нового проекта лучше <code>setup-python@v5</code> и <code>python-version: "3.12"</code> (или ваша версия).</p>
 <h3>Установка зависимостей</h3>
 <pre>- run: pip install -r requirements.txt</pre>
-<p>Ставит Django, DRF, <code>psycopg2-binary</code>, <code>flake8</code> и остальное. В архиве <code>ruff</code> ещё нет — его добавляем отдельно (см. раздел 11).</p>
+<p>Ставит Django, DRF, <code>psycopg2-binary</code>, <code>flake8</code> и остальное. В этом примере <code>ruff</code> ещё нет — его добавляем отдельно (см. раздел 11).</p>
 <p>Полезно включить кэш pip:</p>
 <pre>- uses: actions/setup-python@v5
   with:
@@ -227,7 +228,7 @@ jobs:
 <pre>- name: Тестирование
   run: python manage.py test</pre>
 <p>Django сам создаёт тестовую БД, применяет миграции и запускает тесты. Для этого шага нужны переменные окружения — они переопределены в блоке <code>env</code> шага.</p>
-<p>В архиве тест простой:</p>
+<p>Тест в примере простой:</p>
 <pre>from unittest import TestCase
 from rest_framework.test import APIClient
 
@@ -249,11 +250,11 @@ class MyTest(TestCase):
     host: ${{ secrets.SSH_HOST }}
     username: ${{ secrets.SSH_USER }}
     password: ${{ secrets.SSH_PASSWORD }}
-    script: expect /home/amuzhev/django_cicd/deploy.exp</pre>
+    script: expect /home/deploy/django_cicd/deploy.exp</pre>
 <p><code>appleboy/ssh-action</code> подключается к серверу по ssh и выполняет <code>script</code> уже на сервере.</p>
 <table><tr><th>Параметр</th><th>Смысл</th></tr><tr><td><code>host</code></td><td>IP или домен сервера</td></tr><tr><td><code>port</code></td><td>порт ssh, по умолчанию 22</td></tr><tr><td><code>username</code></td><td>пользователь на сервере</td></tr><tr><td><code>password</code></td><td>пароль пользователя</td></tr><tr><td><code>key</code></td><td>приватный ssh-ключ (альтернатива паролю)</td></tr><tr><td><code>script</code></td><td>команды, которые выполнить после подключения</td></tr><tr><td><code>fingerprint</code></td><td>отпечаток ключа сервера (защита от подмены)</td></tr></table>
 <p>Важно:</p>
-<ul><li><code>@master</code> — плавающая версия. Для стабильности лучше закрепить тег, например <code>appleboy/ssh-action@v1.2.0</code>.</li><li>Пароль в секретах — простой вариант, но ssh-ключ безопаснее: создай отдельный deploy-ключ и положи приватную часть в <code>secrets.SSH_KEY</code>.</li><li><code>script</code> может быть многострочным.</li><li>Команда <code>expect /home/amuzhev/django_cicd/deploy.exp</code> выполняется <strong>на сервере</strong>. Значит, файл <code>deploy.exp</code> должен лежать на сервере по этому пути, а пакет <code>expect</code> — быть установлен.</li></ul>
+<ul><li><code>@master</code> — плавающая версия. Для стабильности лучше закрепить тег, например <code>appleboy/ssh-action@v1.2.0</code>.</li><li>Пароль в секретах — простой вариант, но ssh-ключ безопаснее: создай отдельный deploy-ключ и положи приватную часть в <code>secrets.SSH_KEY</code>.</li><li><code>script</code> может быть многострочным.</li><li>Команда <code>expect /home/deploy/django_cicd/deploy.exp</code> выполняется <strong>на сервере</strong>. Значит, файл <code>deploy.exp</code> должен лежать на сервере по этому пути, а пакет <code>expect</code> — быть установлен.</li></ul>
 <hr>
 <h2>7. Secrets: как задать переменные</h2>
 <p>Секреты нужны, чтобы не хранить пароли и ключи в репозитории.</p>
@@ -262,13 +263,13 @@ class MyTest(TestCase):
 <p>В workflow секрет доступен только через выражение:</p>
 <pre>${{ secrets.DB_PASSWORD }}</pre>
 <p>Нельзя вывести секрет в лог: GitHub замазывает известные значения, но лучше не пытаться.</p>
-<h3>Почему в лекции «настоящий» пароль от БД</h3>
+<h3>Почему в примере «настоящий» пароль от БД</h3>
 <p>Потому что в CI это <strong>не продакшен-БД</strong>. <code>services.postgresql_main</code> поднимает временный контейнер PostgreSQL на раннере. Он живёт только на время job’а и удаляется вместе с раннером. Пользователь <code>POSTGRES_USER</code> и пароль <code>POSTGRES_PASSWORD</code> создаются в этом контейнере заново.</p>
 <p>Поэтому там может быть любой пароль, в том числе похожий на настоящий: он не даёт доступа к боевой базе. Это не значит, что в секреты GitHub надо класть пароль от продакшена.</p>
 <p>Правило: в CI-секретах не должно быть пароля от продакшен-БД. Для тестов — отдельные значения (одноразовые или фиксированные для тестового контейнера). Для деплоя — отдельные ssh-креды.</p>
 <h3>Нужен ли отдельный пользователь «test» для GitHub Actions</h3>
 <p>Зависит от того, где БД:</p>
-<table><tr><th>Ситуация</th><th>Отдельный пользователь</th></tr><tr><td><code>services.postgresql</code> — временный контейнер в CI (как в архиве)</td><td>не обязателен: <code>POSTGRES_USER</code> и есть CI-пользователь, он создаётся на один запуск</td></tr><tr><td>Внешняя/постоянная тестовая БД</td><td>да: отдельный <code>ci_user</code> с правами только на тестовую БД</td></tr><tr><td>Продакшен-БД</td><td>нет: CI вообще не должен иметь к ней доступ</td></tr></table>
+<table><tr><th>Ситуация</th><th>Отдельный пользователь</th></tr><tr><td><code>services.postgresql</code> — временный контейнер в CI (как в примере)</td><td>не обязателен: <code>POSTGRES_USER</code> и есть CI-пользователь, он создаётся на один запуск</td></tr><tr><td>Внешняя/постоянная тестовая БД</td><td>да: отдельный <code>ci_user</code> с правами только на тестовую БД</td></tr><tr><td>Продакшен-БД</td><td>нет: CI вообще не должен иметь к ней доступ</td></tr></table>
 <p>Если БД постоянная, делай отдельного пользователя:</p>
 <pre>CREATE USER ci_user WITH PASSWORD 'отдельный_пароль';
 GRANT ALL PRIVILEGES ON DATABASE test_stocks TO ci_user;</pre>
@@ -294,12 +295,12 @@ ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS').split(',')</pre>
 <h2>8. Грабли, на которые легко наступить</h2>
 <table><tr><th>Симптом</th><th>Причина</th><th>Решение</th></tr><tr><td><code>SECRET_KEY</code> = <code>None</code></td><td>секрет не создан или имя не совпадает</td><td>проверить <code>secrets.SECRET</code> и <code>SECRET_KEY</code></td></tr><tr><td><code>ALLOWED_HOSTS</code> падает с <code>AttributeError</code></td><td>переменная не задана, а код вызывает <code>.split</code></td><td>задать переменную или дать дефолт: <code>os.getenv('ALLOWED_HOSTS', 'localhost').split(',')</code></td></tr><tr><td><code>DEBUG=False</code> работает как <code>True</code></td><td><code>os.getenv</code> возвращает строку, <code>"False"</code> — truthy</td><td><code>DEBUG = os.getenv('DEBUG', 'False').lower() == 'true'</code></td></tr><tr><td><code>could not translate host name</code></td><td>неверный <code>DB_HOST</code></td><td>для service в CI — <code>localhost</code> или имя сервиса</td></tr><tr><td><code>password authentication failed</code></td><td><code>DB_PASSWORD</code> не совпадает с паролем контейнера</td><td>согласовать <code>POSTGRES_PASSWORD</code> и <code>DB_PASSWORD</code></td></tr><tr><td>тесты падают, а локально проходят</td><td>в CI другие env/БД</td><td>смотреть лог шага, сверить переменные</td></tr><tr><td><code>flake8: command not found</code></td><td>пакет не установлен</td><td>добавить в <code>requirements.txt</code> или <code>requirements-dev.txt</code></td></tr><tr><td><code>expect: command not found</code></td><td>на сервере нет expect</td><td><code>sudo apt install expect</code></td></tr><tr><td><code>Permission denied (publickey)</code></td><td>неверный ключ/пользователь</td><td>проверить <code>SSH_USER</code>, ключ, <code>authorized_keys</code></td></tr><tr><td>деплой прошёл, а сайт старый</td><td>не перезапущен gunicorn/nginx</td><td>добавить <code>systemctl restart gunicorn</code> в скрипт</td></tr></table>
 <hr>
-<h2>9. Деплой через <code>expect</code> (версия из курса)</h2>
+<h2>9. Деплой через <code>expect</code></h2>
 <h3>Установка: системный пакет из apt</h3>
-<p>В лекции <code>expect</code> ставится не через pip, а штатным пакетом Ubuntu — одной командой с остальным софтом:</p>
+<p><code>expect</code> ставится не через pip, а штатным пакетом Ubuntu — одной командой с остальным софтом:</p>
 <pre>sudo apt update
 sudo apt install python3-pip python3-venv postgresql nginx expect</pre>
-<p>Это ровно та версия со скриншота: <code>expect</code> из репозитория Ubuntu 22.04, пакет <code>5.45.4-2build1</code>. Ставится в систему, а не в виртуальное окружение проекта.</p>
+<p><code>expect</code> из репозитория Ubuntu 22.04 — пакет <code>5.45.4-2build1</code>. Ставится в систему, а не в виртуальное окружение проекта.</p>
 <h3>Что именно ставит apt</h3>
 <p><code>expect</code> — отдельная программа на Tcl для автоматизации интерактивных команд. Она «слушает» вывод процесса и отправляет ответы, когда появляется приглашение (например, <code>password:</code>).</p>
 <ul><li>Бинарник: <code>/usr/bin/expect</code>.</li><li>Сценарии: файлы с расширением <code>.exp</code>.</li><li>Зависимости: <code>tcl8.6</code>, <code>libtcl8.6</code> (ставятся автоматически).</li><li>Версия в Ubuntu 22.04: <code>5.45.4-2build1</code>.</li></ul>
@@ -309,7 +310,7 @@ which expect       # /usr/bin/expect
 dpkg -l expect     # строка пакета в dpkg</pre>
 <p><code>expect -v</code> должен ответить <code>expect version 5.45.4</code>. Если команда не найдена — пакет не установился или установился в другое окружение.</p>
 <h3>Зачем он нужен в деплое</h3>
-<p>Обычный <code>deploy.sh</code> не умеет отвечать на вопросы вроде <code>[sudo] password for user:</code>. <code>expect</code> умеет: он ждёт приглашение и отправляет заранее заданный ответ. Поэтому в лекции деплой запускается как <code>expect /home/amuzhev/django_cicd/deploy.exp</code>.</p>
+<p>Обычный <code>deploy.sh</code> не умеет отвечать на вопросы вроде <code>[sudo] password for user:</code>. <code>expect</code> умеет: он ждёт приглашение и отправляет заранее заданный ответ. Поэтому деплой запускается как <code>expect /home/deploy/django_cicd/deploy.exp</code>.</p>
 <p>Важно: <code>expect</code> нужен <strong>на сервере</strong>, а не на GitHub runner. <code>appleboy/ssh-action</code> подключается к серверу и уже там выполняет <code>script</code>.</p>
 <h3><code>expect</code> не даёт прав sudo</h3>
 <p>Не путать: <code>expect</code> не повышает привилегии. Права даёт <code>sudo</code> по правилам <code>/etc/sudoers</code>, а <code>expect</code> только автоматически вводит пароль или отвечает <code>yes/no</code> на приглашение. Если у пользователя нет права на команду — <code>expect</code> не поможет.</p>
@@ -321,23 +322,23 @@ dpkg -l expect     # строка пакета в dpkg</pre>
 <p>Да, в <code>.exp</code> можно не писать пароль, а сослаться на переменную окружения:</p>
 <pre>send "$env(SUDO_PASS)\r"</pre>
 <p><code>$env(ИМЯ)</code> — это переменная окружения процесса <code>expect</code>. Пароль хранится в одном месте — в env или файле, а не в скрипте.</p>
-<p>В схеме из курса и <code>deploy.exp</code>, и <code>.deploy.env</code> лежат на сервере — это и есть «одно место»: пароль не попадает ни в репозиторий, ни в GitHub. Вариант 2 ниже нужен только если хочется хранить секрет в GitHub; для этой схемы он не обязателен.</p>
+<p>В этой схеме и <code>deploy.exp</code>, и <code>.deploy.env</code> лежат на сервере — это и есть «одно место»: пароль не попадает ни в репозиторий, ни в GitHub. Вариант 2 ниже нужен только если хочется хранить секрет в GitHub; для этой схемы он не обязателен.</p>
 <p>Вариант 1 — отдельный файл на сервере (основной):</p>
-<pre># /home/amuzhev/django_cicd/.deploy.env
+<pre># /home/deploy/django_cicd/.deploy.env
 SUDO_PASS=твой_пароль</pre>
 <p>Права:</p>
-<pre>chmod 600 /home/amuzhev/django_cicd/.deploy.env</pre>
+<pre>chmod 600 /home/deploy/django_cicd/.deploy.env</pre>
 <p>Перед запуском <code>expect</code> переменные нужно экспортировать:</p>
 <pre>set -a
-. /home/amuzhev/django_cicd/.deploy.env
+. /home/deploy/django_cicd/.deploy.env
 set +a
-expect /home/amuzhev/django_cicd/deploy.exp</pre>
+expect /home/deploy/django_cicd/deploy.exp</pre>
 <p>В workflow это выглядит так:</p>
 <pre>script: |
   set -a
-  . /home/amuzhev/django_cicd/.deploy.env
+  . /home/deploy/django_cicd/.deploy.env
   set +a
-  expect /home/amuzhev/django_cicd/deploy.exp</pre>
+  expect /home/deploy/django_cicd/deploy.exp</pre>
 <p>Нюанс ssh: <code>ssh-action</code> выполняет неинтерактивный shell, поэтому <code>~/.bashrc</code> и <code>~/.profile</code> могут не подхватиться. Переменные надо экспортировать явно в <code>script</code> (как выше), в скрипте-обёртке или внутри самого <code>.exp</code>.</p>
 <p>Вариант 2 — опционально, секрет GitHub → <code>ssh-action</code> → env на сервере:</p>
 <pre>- name: Деплой
@@ -349,13 +350,13 @@ expect /home/amuzhev/django_cicd/deploy.exp</pre>
     username: ${{ secrets.SSH_USER }}
     key: ${{ secrets.SSH_KEY }}
     envs: SUDO_PASS
-    script: expect /home/amuzhev/django_cicd/deploy.exp</pre>
+    script: expect /home/deploy/django_cicd/deploy.exp</pre>
 <p><code>envs: SUDO_PASS</code> говорит action’у передать эту переменную в удалённый shell; дальше её наследует <code>expect</code>.</p>
 <p>Ограничения:</p>
 <ul><li>env не появляется сам: его надо экспортировать до запуска <code>expect</code>;</li><li><code>.deploy.env</code> не коммитить, права <code>600</code>, владелец — deploy-пользователь;</li><li>env процесса может быть виден тому же пользователю и root через <code>/proc</code>; не логируй (<code>set +x</code>, не выводи <code>env</code>);</li><li>если переменной нет, Tcl упадёт с <code>can't read "env(SUDO_PASS)"</code> — добавь проверку в скрипт (она есть в шаблоне ниже);</li><li>самый безопасный вариант — вообще без пароля: <code>NOPASSWD</code> для конкретной команды или ssh-ключ для git.</li></ul>
-<p>В архиве <code>webpy-150-cicd.zip</code> самого <code>deploy.exp</code> нет — есть только вызов. Поэтому шаблон ниже.</p>
+<p>Готового <code>deploy.exp</code> в примере нет — только его вызов. Шаблон ниже.</p>
 <h3>Шаблон <code>deploy.exp</code></h3>
-<p>Файл лежит на сервере, например <code>/home/amuzhev/django_cicd/deploy.exp</code>:</p>
+<p>Файл лежит на сервере, например <code>/home/deploy/django_cicd/deploy.exp</code>:</p>
 <pre>#!/usr/bin/expect -f
 set timeout 600
 
@@ -364,7 +365,7 @@ if {![info exists env(SUDO_PASS)]} {
     exit 1
 }
 
-spawn bash -lc "cd /home/amuzhev/django_cicd &amp;&amp; \
+spawn bash -lc "cd /home/deploy/django_cicd &amp;&amp; \
   git pull origin master &amp;&amp; \
   source venv/bin/activate &amp;&amp; \
   pip install -r requirements.txt &amp;&amp; \
@@ -381,8 +382,8 @@ expect {
 <p>Пояснения:</p>
 <ul><li><code>spawn</code> запускает команду.</li><li><code>expect</code> ждёт совпадения с регуляркой.</li><li><code>send</code> отправляет ответ.</li><li><code>exp_continue</code> продолжает ждать дальше, а не завершает скрипт.</li><li><code>$env(SUDO_PASS)</code> берёт пароль из переменной окружения. Пароль не должен лежать в репозитории.</li><li><code>set timeout 600</code> — 10 минут на выполнение.</li></ul>
 <p>Сделать исполняемым:</p>
-<pre>chmod +x /home/amuzhev/django_cicd/deploy.exp</pre>
-<h3>Шаблон <code>pull.exp</code> (из лекции)</h3>
+<pre>chmod +x /home/deploy/django_cicd/deploy.exp</pre>
+<h3>Шаблон <code>pull.exp</code></h3>
 <p>Если <code>git pull</code> спрашивает логин/пароль:</p>
 <pre>#!/usr/bin/expect -f
 set timeout 300
@@ -402,12 +403,12 @@ expect {
 }</pre>
 <p>Лучше не хранить пароль от GitHub, а настроить deploy key или токен с ограниченными правами.</p>
 <h3>Необязательно: Python-аналог <code>pexpect</code></h3>
-<p>В курсе используется системный <code>expect</code> из apt. <code>pexpect</code> — pip-пакет с похожей идеей: если не хочется ставить Tcl-<code>expect</code>, деплой-скрипт можно написать на Python. Для этого проекта он не нужен.</p>
+<p>В примере используется системный <code>expect</code> из apt. <code>pexpect</code> — pip-пакет с похожей идеей: если не хочется ставить Tcl-<code>expect</code>, деплой-скрипт можно написать на Python. Для этого проекта он не нужен.</p>
 <pre>import os
 import pexpect
 
 cmd = (
-    "cd /home/amuzhev/django_cicd &amp;&amp; "
+    "cd /home/deploy/django_cicd &amp;&amp; "
     "git pull &amp;&amp; "
     "source venv/bin/activate &amp;&amp; "
     "pip install -r requirements.txt &amp;&amp; "
@@ -431,25 +432,25 @@ raise SystemExit(child.exitstatus)</pre>
 <pre>#!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/amuzhev/django_cicd
+cd /home/deploy/django_cicd
 git pull origin master
 source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate --noinput
 sudo systemctl restart gunicorn</pre>
 <p>И в workflow:</p>
-<pre>script: bash /home/amuzhev/django_cicd/deploy.sh</pre>
+<pre>script: bash /home/deploy/django_cicd/deploy.sh</pre>
 <p><code>set -euo pipefail</code> останавливает скрипт на первой ошибке — это важно, иначе деплой «пройдёт», а приложение останется сломанным.</p>
 <hr>
 <h2>10. Ruff вместо flake8</h2>
-<p>В гайде и новых проектах используем <code>ruff</code> — быстрый линтер и форматтер на Rust. Он заменяет <code>flake8</code>, <code>isort</code> и часть <code>pylint</code>, работает в разы быстрее.</p>
+<p>В новых проектах удобно использовать <code>ruff</code> — быстрый линтер и форматтер на Rust. Он заменяет <code>flake8</code>, <code>isort</code> и часть <code>pylint</code>, работает в разы быстрее.</p>
 <h3>Установка</h3>
 <p>В <code>requirements.txt</code> или отдельный <code>requirements-dev.txt</code>:</p>
 <pre>ruff</pre>
 <p>Локально:</p>
 <pre>pip install ruff</pre>
 <h3>Конфиг <code>ruff.toml</code></h3>
-<p>Наш рабочий вариант:</p>
+<p>Рабочий вариант:</p>
 <pre>line-length = 120
 target-version = "py310"
 exclude = ["*/migrations/*", ".venv", "venv"]
@@ -551,8 +552,8 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
-          script: bash /home/amuzhev/django_cicd/deploy.sh</pre>
-<p>Отличия от архива: <code>ruff</code> вместо <code>flake8</code>, <code>setup-python@v5</code> с кэшем, <code>postgres:16</code>, деплой по ssh-ключу и обычный <code>deploy.sh</code> вместо <code>expect</code>.</p>
+          script: bash /home/deploy/django_cicd/deploy.sh</pre>
+<p>Отличия от базового примера: <code>ruff</code> вместо <code>flake8</code>, <code>setup-python@v5</code> с кэшем, <code>postgres:16</code>, деплой по ssh-ключу и обычный <code>deploy.sh</code> вместо <code>expect</code>.</p>
 <hr>
 <h2>11. Шпаргалка команд</h2>
 <h3>Локально перед пушем</h3>
@@ -572,7 +573,7 @@ gh run view --log-failed        # лог упавшего шага</pre>
 <p><code>act</code> запускает workflow в Docker локально. Полной гарантии совпадения с GitHub нет, но для быстрой проверки удобно.</p>
 <h3>Проверка ssh и деплоя</h3>
 <pre>ssh deploy@SERVER
-cd /home/amuzhev/django_cicd
+cd /home/deploy/django_cicd
 git pull
 source venv/bin/activate
 pip install -r requirements.txt

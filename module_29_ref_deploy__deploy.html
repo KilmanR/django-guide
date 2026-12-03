@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Развертывание проекта (WEBPY-122) — django-guide</title>
-<meta name="description" content="django-guide · Развертывание проекта (WEBPY-122) — шпаргалка команд, документация и туториалы по Django на русском.">
-<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Развертывание проекта (WEBPY-122), on русском, github pages">
+<title>Развертывание проекта — django-guide</title>
+<meta name="description" content="django-guide · Развертывание проекта — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Развертывание проекта, on русском, github pages">
 <meta name="author" content="Big Pickle и Саша">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="django-guide">
-<meta property="og:title" content="Развертывание проекта (WEBPY-122) — django-guide">
-<meta property="og:description" content="django-guide · Развертывание проекта (WEBPY-122) — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:title" content="Развертывание проекта — django-guide">
+<meta property="og:description" content="django-guide · Развертывание проекта — шпаргалка команд, документация и туториалы по Django на русском.">
 <meta property="og:url" content="https://kilmanr.github.io/django-guide/">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
@@ -38,9 +38,9 @@
   </div>
 </header>
 <main class="wrap">
-<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">Развертывание проекта (WEBPY-122)</span></nav><h1>Развертывание проекта (WEBPY-122)</h1>
-<p>Материал по лекции <strong>«Развертывание проекта»</strong> (Александр Мужев, Нетология) и ссылкам из архива <code>webpy-146-deploy.zip</code>. Дополняет модули «Деплой» (Docker-песочница и продакшен-чеклист).</p>
-<p>Источники:<br>- PDF: <code>/mnt/data/learning/04_Django/WEBPY-122_Развертывание_проекта.pdf</code> (текст — рядом <code>.txt</code>).<br>- Дополнительные туториалы — в конце раздела.</p>
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">Развертывание проекта</span></nav><h1>Развертывание проекта</h1>
+<p>Практическое руководство по выводу Django-проекта в продакшен: сервер, PostgreSQL, статика, nginx, Gunicorn, systemd и облачные платформы. Дополняет модули «Деплой» (Docker-песочница и продакшен-чеклист).</p>
+<p>Дополнительные туториалы — в конце раздела.</p>
 <hr>
 <h2>1. Зачем отдельный веб-сервер</h2>
 <table><tr><th>Вариант</th><th>Удобство разработки</th><th>Скорость</th><th>Безопасность</th><th>Production</th><th>Обслуживание</th></tr><tr><td><code>manage.py runserver</code></td><td>+</td><td>−</td><td>−</td><td>−</td><td>−</td></tr><tr><td><code>webserver + WSGI</code></td><td>−</td><td>+</td><td>+</td><td>+</td><td>+</td></tr><tr><td><code>webserver + ASGI</code></td><td>−</td><td>+</td><td>+</td><td>+</td><td>+</td></tr><tr><td>Облачное решение</td><td>+</td><td>+</td><td>+</td><td>+</td><td>зависит от провайдера</td></tr></table>
@@ -82,11 +82,11 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 ]
 STATIC_URL = '/static/'
-STATIC_ROOT = os.path.join(BASE_DIR, 'static')   # в лекции</pre>
+STATIC_ROOT = os.path.join(BASE_DIR, 'static')   # пример</pre>
 <p>Сборка:</p>
 <pre>python manage.py collectstatic
 # 168 static files copied to '.../static'</pre>
-<p>Конфиг nginx из лекции:</p>
+<p>Пример конфига nginx:</p>
 <pre>server {
     listen 80;
     server_name ip_вашего_сервера;
@@ -98,11 +98,11 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'static')   # в лекции</pre>
         proxy_pass http://127.0.0.1:8000;
     }
 }</pre>
-<p><strong>Наш вариант</strong> (современный скелет Django 6.x) использует <code>pathlib</code> и папку <code>staticfiles</code>, а nginx — <code>alias</code>:</p>
+<p><strong>Современный вариант</strong> (скелет Django 6.x) использует <code>pathlib</code> и папку <code>staticfiles</code>, а nginx — <code>alias</code>:</p>
 <pre>BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_ROOT = BASE_DIR / "staticfiles"</pre>
 <pre>location /static/ {
-    alias /home/alexdev/projects/django_testing/staticfiles/;
+    alias /home/user/django_testing/staticfiles/;
 }</pre>
 <p>Разница только в имени папки и стиле записи. Главное — чтобы <code>STATIC_ROOT</code> совпадал с путём в nginx. Часто <code>static/</code> оставляют под исходные файлы приложений, а <code>staticfiles/</code> — под собранные.</p>
 <h2>5. Переменные окружения</h2>
@@ -110,11 +110,11 @@ STATIC_ROOT = BASE_DIR / "staticfiles"</pre>
 SECRET_KEY = os.getenv('SECRET_KEY', default='the-best-secret-key')
 DEBUG = os.getenv('DEBUG', default='True') == 'True'
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost').split(',')</pre>
-<p>На нашем стенде <code>DEBUG=False</code>, <code>ALLOWED_HOSTS = ['192.168.31.42', 'localhost', '127.0.0.1']</code>. Файл <code>.env</code> подключается через <code>EnvironmentFile=</code> в systemd-юните; права должны быть <code>600</code>.</p>
+<p>В примере <code>DEBUG=False</code>, <code>ALLOWED_HOSTS = ['example.com', 'localhost', '127.0.0.1']</code>. Файл <code>.env</code> подключается через <code>EnvironmentFile=</code> в systemd-юните; права должны быть <code>600</code>.</p>
 <h2>6. Деплой на собственный сервер — пошагово</h2>
 <p>1. Подготовить проект: настройки в <code>settings.py</code> (DEBUG, SECRET_KEY, ALLOWED_HOSTS, БД, статика).<br>2. <code>git clone …</code> на сервер.<br>3. <code>pip install -r requirements.txt</code> (лучше в venv).<br>4. <code>python manage.py migrate</code> (БД при необходимости установить и настроить заранее).<br>5. <code>python manage.py collectstatic</code>.<br>6. <code>pip install gunicorn</code>, если ещё не стоит.<br>7. Запуск: <code>DEBUG=False SECRET_KEY=some-secret gunicorn my_proj.wsgi -b 0.0.0.0:8000</code>.<br>8. Проверить <code>http://ip_вашего_сервера:8000</code> (без статики может выглядеть страшно).<br>9. <code>apt install nginx</code>.<br>10. Настроить <code>/etc/nginx/sites-available/default</code>.<br>11. <code>nginx -s reload</code>.<br>12. Проверить <code>http://ip_вашего_сервера</code>.</p>
 <h2>7. Systemd-юнит для Gunicorn</h2>
-<p>Вариант из лекции (unix-сокет, группа <code>www-data</code>):</p>
+<p>Вариант с unix-сокетом (группа <code>www-data</code>):</p>
 <pre>[Unit]
 Description=Service for gunicorn
 After=network.target
@@ -128,17 +128,17 @@ ExecStart=/home/user/django_cicd/.venv/bin/gunicorn --workers 3 \
 
 [Install]
 WantedBy=multi-user.target</pre>
-<p>Наш рабочий вариант на pc2 (<code>/etc/systemd/system/django_testing.service</code>, TCP-loopback):</p>
+<p>Вариант с TCP-loopback (отдельный systemd-сервис):</p>
 <pre>[Unit]
 Description=django_testing gunicorn
 After=network.target postgresql.service
 
 [Service]
-User=alexdev
-Group=alexdev
-WorkingDirectory=/home/alexdev/projects/django_testing
-EnvironmentFile=/home/alexdev/projects/django_testing/.env
-ExecStart=/home/alexdev/projects/django_testing/.venv/bin/gunicorn \
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/django_testing
+EnvironmentFile=/home/deploy/django_testing/.env
+ExecStart=/home/deploy/django_testing/.venv/bin/gunicorn \
   --workers 2 --worker-class sync --timeout 60 --no-control-socket \
   --bind 127.0.0.1:8001 --access-logfile - --error-logfile - \
   django_testing.wsgi:application
@@ -146,7 +146,7 @@ Restart=always
 
 [Install]
 WantedBy=multi-user.target</pre>
-<p>Оба варианта рабочие. Unix-сокет требует <code>Group=www-data</code>, чтобы nginx мог писать в сокет, и <code>proxy_pass http://unix:/path/project.sock:</code>. У нас TCP <code>127.0.0.1:8001</code>, поэтому группа и сокет не нужны; <code>.env</code> обязателен для настроек БД. Gunicorn лежит в venv, в системном PATH его нет — в <code>ExecStart</code> указан полный путь.</p>
+<p>Оба варианта рабочие. Unix-сокет требует <code>Group=www-data</code>, чтобы nginx мог писать в сокет, и <code>proxy_pass http://unix:/path/project.sock:</code>. В TCP-варианте <code>127.0.0.1:8001</code> группа и сокет не нужны; <code>.env</code> обязателен для настроек БД. Gunicorn лежит в venv, в системном PATH его нет — в <code>ExecStart</code> указан полный путь.</p>
 <h2>8. Деплой на платформах</h2>
 <p>Основные cloud-платформы для Django: Google Cloud App Engine, AWS Elastic Beanstalk, Microsoft Azure Web App, IBM Cloud App Service, Oracle Application Container Cloud Service.</p>
 <p>Как выбирать: задержка в целевом регионе, поддержка Django, простота настройки, мониторинг, масштабирование/балансировка, бесплатные лимиты, цена.</p>
@@ -161,12 +161,12 @@ handlers:
 <pre>python manage.py collectstatic
 gcloud app deploy
 # https://PROJECT_ID.REGION_ID.r.appspot.com</pre>
-<h2>9. Дополнительные материалы (из <code>webpy-146-deploy.zip</code>)</h2>
+<h2>9. Дополнительные материалы</h2>
 <p><strong>Свой сервер (Django + PostgreSQL + nginx + Gunicorn):</strong><br>- https://1cloud.ru/help/linux/ustanovka-django-s-postgresql-nginx-i-gunicorn-na-ubuntu-18-04<br>- https://realpython.com/django-nginx-gunicorn/<br>- https://www.digitalocean.com/community/tutorials/how-to-set-up-django-with-postgres-nginx-and-gunicorn-on-ubuntu-22-04</p>
 <p><strong>Google App Engine:</strong><br>- https://cloud.google.com/python/django/appengine (официальная дока)<br>- https://bennettgarner.medium.com/deploying-a-django-application-to-google-app-engine-f9c91a30bd35</p>
 <p><strong>REG.RU:</strong><br>- https://github.com/addirossi/reg_ru_django/tree/main</p>
-<h2>10. Связь с нашим стендом</h2>
-<ul><li>Проект: <code>/home/alexdev/projects/django_testing</code> на <code>jarvis-pc2</code> (<code>192.168.31.42</code>).</li><li>nginx: <code>80</code> → <code>127.0.0.1:8001</code>; gunicorn из venv, сервис <code>django_testing.service</code>.</li><li>Сайт: <code>http://192.168.31.42/catalog/</code>.</li><li>Наружу пока не пробрасываем: <code>serveo.service</code> всё ещё смотрит на старый <code>shop</code> (<code>:8000</code>).</li></ul>
+<h2>10. Пример стенда</h2>
+<ul><li>Проект: Django-приложение с приложением <code>catalog</code>.</li><li>nginx: <code>80</code> → <code>127.0.0.1:8001</code>; gunicorn из venv, systemd-сервис <code>django_testing.service</code>.</li><li>Проверка: <code>http://localhost/catalog/</code>.</li><li>Наружу не публикуем: внешний туннель смотрит на другой сервис.</li></ul>
 <footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
  <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
 </main>
