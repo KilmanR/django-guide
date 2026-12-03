@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Docker для Django (основные понятия и команды) — django-guide</title>
-<meta name="description" content="django-guide · Docker для Django (основные понятия и команды) — шпаргалка команд, документация и туториалы по Django на русском.">
-<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Docker для Django (основные понятия и команды), on русском, github pages">
+<title>Docker: основные понятия и команды — django-guide</title>
+<meta name="description" content="django-guide · Docker: основные понятия и команды — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Docker: основные понятия и команды, on русском, github pages">
 <meta name="author" content="Big Pickle и Саша">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="django-guide">
-<meta property="og:title" content="Docker для Django (основные понятия и команды) — django-guide">
-<meta property="og:description" content="django-guide · Docker для Django (основные понятия и команды) — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:title" content="Docker: основные понятия и команды — django-guide">
+<meta property="og:description" content="django-guide · Docker: основные понятия и команды — шпаргалка команд, документация и туториалы по Django на русском.">
 <meta property="og:url" content="https://kilmanr.github.io/django-guide/">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
@@ -38,31 +38,92 @@
   </div>
 </header>
 <main class="wrap">
-<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">Docker для Django (основные понятия и команды)</span></nav><h1>Docker для Django (основные понятия и команды)</h1>
-<p>Docker обёртывает приложение в <strong>контейнер</strong> — изолированное окружение, где уже есть<br>Python, библиотеки и запуск команд. Так проект живёт одинаково на любом компьютере.</p>
-<h2>Ключевые понятия (коротко)</h2>
-<table><tr><th>Термин</th><th>Что это</th></tr><tr><td><strong>Образ (image)</strong></td><td>«чертёж»/пакет со всем нужным (Python + Django + код). Неизменяем.</td></tr><tr><td><strong>Контейнер (container)</strong></td><td>запущенный образ — живой процесс (сами запускаете/останавливаете).</td></tr><tr><td><strong>Dockerfile</strong></td><td>файл-инструкция, из которого строится образ.</td></tr><tr><td><strong>docker-compose</strong></td><td>много контейнеров сразу (у нас web + база postgres) одной командой.</td></tr><tr><td><strong>Docker Hub / registry</strong></td><td>онлайн-хранилище готовых образов (<code>postgres:16</code>, <code>python:3.12</code>).</td></tr></table>
-<h2>Dockerfile (как строится образ)</h2>
-<pre>FROM python:3.12-slim        # база-образ (свежий Python)
-WORKDIR /app                 # рабочая папка внутри контейнера
-COPY . /app                  # копируем код
-RUN pip install -r requirements.txt   # ставим зависимости
-CMD ["python", "manage.py", "runserver"]  # команда старта</pre>
-<h2>Основные команды Docker</h2>
-<pre>docker build -t myapp .       # собрать образ из Dockerfile
-docker images                 # список образов
-docker run -it myapp          # запустить контейнер в фореграунде
-
-docker ps                     # запущенные контейнеры
-docker ps -a                  # все (включая остановленные)
-
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#deploy">Деплой</a> <span class="sep">/</span> <span class="here">Docker: основные понятия и команды</span></nav><h1>Docker: основные понятия и команды</h1>
+<p>Docker упаковывает приложение и все зависимости в <strong>образ</strong>, а из образа запускает<br><strong>контейнер</strong>. Контейнер — изолированный процесс со своей файловой системой, сетью<br>и деревом процессов. Один и тот же образ одинаково работает на ноутбуке, сервере<br>и в CI.</p>
+<p>Что это даёт:<br>- не нужно вручную повторять «установи Python, PostgreSQL и вот это»;<br>- разные версии Python/Node/БД не конфликтуют;<br>- dev/stage/prod собираются из одного образа;<br>- секреты и окружение не смешиваются с локальной системой;<br>- откат к предыдущей версии — это запуск другого тега образа.</p>
+<h2>Ключевые понятия</h2>
+<table><tr><th>Термин</th><th>Что это</th></tr><tr><td><strong>Образ (image)</strong></td><td>неизменяемый «чертёж»: база, зависимости, код и команда запуска</td></tr><tr><td><strong>Контейнер (container)</strong></td><td>запущенный образ + тонкий записываемый слой</td></tr><tr><td><strong>Dockerfile</strong></td><td>файл-инструкция, из которого собирается образ</td></tr><tr><td><strong>Registry</strong></td><td>хранилище образов: Docker Hub или свой registry</td></tr><tr><td><strong>Volume</strong></td><td>постоянное хранилище данных вне контейнера</td></tr><tr><td><strong>Network</strong></td><td>изолированная сеть, в которой контейнеры видят друг друга по именам</td></tr><tr><td><strong>Compose</strong></td><td>описание нескольких контейнеров одним YAML-файлом</td></tr></table>
+<h2>Образ и контейнер</h2>
+<p><strong>Образ</strong> состоит из слоёв, как коммиты в git: базовый слой ОС, зависимости, код.<br>Слои кэшируются и переиспользуются, поэтому пересборка после изменения кода быстрее,<br>чем сборка с нуля.</p>
+<p><strong>Контейнер</strong> — это образ плюс записываемый слой. Если контейнер удалить, записываемый<br>слой пропадёт. Всё, что должно пережить контейнер, выносят в volume.</p>
+<pre>docker pull python:3.12-slim   # скачать образ из registry
+docker images                  # локальные образы
+docker run --rm hello-world    # запустить и удалить контейнер</pre>
+<h2>Dockerfile</h2>
+<p>Минимальный Dockerfile для Django:</p>
+<pre>FROM python:3.12-slim          # базовый образ
+WORKDIR /app                   # рабочая папка внутри контейнера
+COPY requirements.txt .        # сначала только зависимости — лучше кэш
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .                       # затем остальной код
+EXPOSE 8000                    # документируем порт
+CMD ["gunicorn", "project.wsgi:application", "-b", "0.0.0.0:8000"]</pre>
+<p>Основные инструкции:</p>
+<table><tr><th>Инструкция</th><th>Зачем</th></tr><tr><td><code>FROM</code></td><td>базовый образ</td></tr><tr><td><code>WORKDIR</code></td><td>рабочая папка для следующих инструкций</td></tr><tr><td><code>COPY</code></td><td>скопировать файлы из контекста сборки</td></tr><tr><td><code>ADD</code></td><td>как <code>COPY</code>, но умеет URL и распаковку архивов; обычно лучше <code>COPY</code></td></tr><tr><td><code>RUN</code></td><td>выполнить команду при сборке</td></tr><tr><td><code>ENV</code></td><td>переменная окружения, попадает в образ</td></tr><tr><td><code>ARG</code></td><td>переменная только на время сборки (<code>--build-arg</code>)</td></tr><tr><td><code>EXPOSE</code></td><td>документирует порт; сам наружу его не открывает</td></tr><tr><td><code>CMD</code></td><td>команда по умолчанию, её можно переопределить при <code>docker run</code></td></tr><tr><td><code>ENTRYPOINT</code></td><td>основная команда; аргументы из <code>docker run</code> добавляются к ней</td></tr><tr><td><code>VOLUME</code></td><td>объявить точку монтирования</td></tr><tr><td><code>USER</code></td><td>от какого пользователя работать внутри контейнера</td></tr><tr><td><code>HEALTHCHECK</code></td><td>периодическая проверка, что контейнер жив</td></tr></table>
+<p><code>CMD</code> и <code>ENTRYPOINT</code> вместе:</p>
+<pre>ENTRYPOINT ["gunicorn", "project.wsgi:application"]
+CMD ["-b", "0.0.0.0:8000"]</pre>
+<p>Тогда <code>docker run myapp -b 0.0.0.0:9000</code> заменит только аргументы, а <code>gunicorn</code><br>останется точкой входа.</p>
+<h3><code>.dockerignore</code></h3>
+<p>Контекст сборки не должен тащить в образ лишнее и секреты:</p>
+<pre>.git
+.venv
+__pycache__
+*.pyc
+.env
+media
+staticfiles</pre>
+<h3>Alpine и сборка зависимостей</h3>
+<p><code>python:3.12-alpine</code> даёт маленький образ, но для пакетов с C-расширениями<br>(<code>psycopg2</code>, <code>Pillow</code> и т.п.) нужны инструменты сборки:</p>
+<pre>FROM python:3.12-alpine
+RUN apk add --no-cache gcc musl-dev linux-headers</pre>
+<p>Если сборка не нужна, обычно проще <code>python:3.12-slim</code>.</p>
+<h2>Сборка и запуск</h2>
+<pre>docker build -t myapp:1.0 .          # собрать образ из Dockerfile в текущей папке
+docker run -d --name myapp \
+  -p 8000:8000 --env-file .env myapp:1.0</pre>
+<p>Полезные флаги <code>docker run</code>:</p>
+<table><tr><th>Флаг</th><th>Смысл</th></tr><tr><td><code>-d</code>, <code>--detach</code></td><td>запустить в фоне</td></tr><tr><td><code>-p 8000:8000</code></td><td>порт хоста : порт контейнера</td></tr><tr><td><code>--name myapp</code></td><td>имя контейнера вместо случайного</td></tr><tr><td><code>-v pgdata:/var/lib/postgresql/data</code></td><td>подключить volume</td></tr><tr><td><code>-v "$PWD":/app</code></td><td>bind mount: папка с диска внутри контейнера</td></tr><tr><td><code>-e KEY=value</code></td><td>переменная окружения</td></tr><tr><td><code>--env-file .env</code></td><td>переменные из файла</td></tr><tr><td><code>--network app-net</code></td><td>подключить к сети</td></tr><tr><td><code>--rm</code></td><td>удалить контейнер после остановки</td></tr><tr><td><code>-it</code></td><td>интерактивный режим с терминалом</td></tr></table>
+<p>Основные команды:</p>
+<pre>docker ps                     # запущенные контейнеры
+docker ps -a                  # все, включая остановленные
+docker logs -f &lt;id&gt;           # логи (f = follow)
+docker exec -it &lt;id&gt; sh       # зайти внутрь
 docker stop &lt;id&gt;              # остановить
 docker rm &lt;id&gt;                # удалить контейнер
-docker exec -it &lt;id&gt; bash     # зайти внутрь запущенного контейнера
-docker logs &lt;id&gt;              # логи контейнера
-docker rmi &lt;образ&gt;            # удалить образ</pre>
-<h2>Docker Compose (наше: web + db)</h2>
-<p>Файл <code>docker-compose.yml</code> описывает все сервисы и связи одной командой.</p>
+docker rmi myapp:1.0          # удалить образ</pre>
+<h2>Volumes: данные переживают контейнер</h2>
+<table><tr><th>Тип</th><th>Пример</th><th>Когда использовать</th></tr><tr><td><strong>Named volume</strong></td><td><code>-v pgdata:/var/lib/postgresql/data</code></td><td>данные БД, кэш, всё, чем управляет Docker</td></tr><tr><td><strong>Bind mount</strong></td><td><code>-v "$PWD":/app</code></td><td>код при разработке, конфиги с хоста</td></tr></table>
+<pre>docker volume create pgdata
+docker volume ls
+docker volume inspect pgdata
+docker volume rm pgdata
+docker volume prune           # удалить все неиспользуемые тома</pre>
+<p>Пример с PostgreSQL:</p>
+<pre>docker run -d --name db \
+  -v pgdata:/var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD=secret \
+  postgres:16-alpine</pre>
+<p>Важно: <code>docker volume prune</code> и <code>docker compose down -v</code> удаляют данные. Не запускай<br>их на стенде, где данные нужны.</p>
+<h2>Networks: контейнеры видят друг друга по имени</h2>
+<table><tr><th>Драйвер</th><th>Когда использовать</th></tr><tr><td><code>bridge</code></td><td>по умолчанию; изолированная сеть на одном хосте</td></tr><tr><td><code>host</code></td><td>контейнер использует сеть хоста напрямую</td></tr><tr><td><code>overlay</code></td><td>несколько хостов Docker Swarm</td></tr><tr><td><code>macvlan</code></td><td>контейнер выглядит как физическое устройство в сети</td></tr><tr><td><code>none</code></td><td>сеть отключена</td></tr></table>
+<pre>docker network create app-net
+docker network ls
+docker network inspect app-net
+
+docker run -d --name db --network app-net postgres:16-alpine
+docker run -d --name web --network app-net -p 8000:8000 myapp:1.0</pre>
+<p>Внутри <code>app-net</code> имя <code>db</code> резолвится в IP контейнера. Поэтому в настройках Django<br>хост БД — <code>db</code>, а не <code>localhost</code>. В Compose имя сервиса работает так же.</p>
+<h2>Pull и push</h2>
+<pre>docker pull nginx:1.27
+docker run --name some-nginx -d -p 8080:80 nginx:1.27
+
+docker login
+docker tag myapp:1.0 username/myapp:1.0
+docker push username/myapp:1.0</pre>
+<p>Тег <code>latest</code> — это просто тег, а не «самая стабильная версия». Для продакшена<br>лучше фиксировать конкретные версии (<code>postgres:16.4</code>, <code>python:3.12.7-slim</code>).</p>
+<h2>Docker Compose</h2>
+<p>Файл <code>compose.yaml</code> (или <code>docker-compose.yml</code>) описывает несколько контейнеров<br>и их связи:</p>
 <pre>services:
   db:
     image: postgres:16-alpine
@@ -70,33 +131,66 @@ docker rmi &lt;образ&gt;            # удалить образ</pre>
       POSTGRES_USER: django
       POSTGRES_PASSWORD: django
       POSTGRES_DB: mydb
-  web:
-    build: .                 # собирается из Dockerfile
-    ports:
-      - "8000:8000"          # порт наружу : порт внутри
     volumes:
-      - ./app:/app           # код с диска внутрь (правки сразу видны)
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U django -d mydb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build: .
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app
     depends_on:
-      - db</pre>
-<pre>docker compose up -d        # запустить всё (в фоне)
-docker compose ps           # статус сервисов
-docker compose logs -f web  # смотреть логи (f = follow)
-docker compose down         # остановить и убрать контейнеры (данные в volume остаются)
-docker compose build        # пересобрать образ после изменений</pre>
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:</pre>
+<pre>docker compose up -d              # запустить всё
+docker compose ps                 # статус
+docker compose logs -f web        # логи
+docker compose exec web python manage.py migrate
+docker compose exec web python manage.py collectstatic --noinput
+docker compose build              # пересобрать после изменений
+docker compose pull               # обновить образы
+docker compose down               # остановить и удалить контейнеры
+docker compose down -v            # вместе с volume (удалит данные!)
+docker compose config             # проверить итоговый конфиг</pre>
+<p><code>depends_on</code> без <code>condition</code> ждёт только запуска контейнера, а не готовности БД.<br>Поэтому healthcheck и <code>condition: service_healthy</code> — полезная привычка.</p>
 <h2>Важные детали для Django</h2>
 <ul><li><strong>Порты</strong>: <code>ПОРТ_СНАРУЖИ:ПОРТ_ВНУТРИ</code>. Внутри Django слушает <code>0.0.0.0:8000</code>,</li></ul>
-<p>  снаружи доступен на том же 8000. <code>0.0.0.0</code> = слушать для всех адресов.<br>- <strong>Volumes</strong>: синхронизируют папку с кодом между диском и контейнером. Изменили<br>  код → перезапустить runserver (или он сам рестартует с <code>--reload</code>).<br>- <strong>Переменные окружения</strong>: подключение к БД в контейнере передаётся env-переменными<br>  (хост БД = имя сервиса <code>db</code>, а не localhost!).<br>- <strong>База в контейнере</strong>: данные хранятся в volume <code>pgdata</code> — переживают <code>down</code>.<br>  Чтобы полностью сбросить БД: <code>docker compose down -v</code> (удалит данные!).</p>
-<h2>Типичный цикл работы (по шагам, как мы делали)</h2>
-<pre>docker compose up -d          # подняли Django + Postgres
-docker compose exec web python manage.py startapp polls   # добавили приложение
-# ... отредактировали код в ./app ...
-docker compose logs -f web    # смотрим ошибки запуска</pre>
-<h2>Где твой проект</h2>
-<p>У нас на сервере: <code>~/django-guide/compose/</code></p>
-<pre>cd ~/django-guide/compose
-docker compose up -d      # запустить
+<p>  снаружи доступен на выбранном порту. <code>0.0.0.0</code> = слушать все адреса.<br>- <strong>Volumes</strong>: bind mount синхронизирует код между диском и контейнером. Изменил<br>  код → перезапусти runserver (или он сам перезапустится с <code>--reload</code>).<br>- <strong>Переменные окружения</strong>: подключение к БД передаётся env-переменными; хост БД —<br>  имя сервиса <code>db</code>, а не <code>localhost</code>.<br>- <strong>База в контейнере</strong>: данные лежат в named volume <code>pgdata</code> и переживают <code>down</code>.<br>  Полный сброс БД — только <code>docker compose down -v</code>.<br>- <strong>Статика</strong>: в контейнере выполни <code>collectstatic</code>, а <code>staticfiles</code> и <code>media</code><br>  вынеси в volume или отдай через nginx/WhiteNoise.<br>- <strong>Миграции</strong>: применяй <code>migrate</code> отдельным шагом или при старте, но не в момент<br>  сборки образа — на сборке нет продакшен-БД.<br>- <strong>Продакшен</strong>: <code>DEBUG=False</code>, <code>ALLOWED_HOSTS</code> заполнен, запуск через gunicorn,<br>  а не <code>runserver</code>.</p>
+<h2>Диагностика и уборка</h2>
+<pre>docker inspect &lt;id&gt;            # подробности: сети, volumes, env
+docker stats                   # CPU/память в реальном времени
+docker top &lt;id&gt;                # процессы внутри
+docker port &lt;id&gt;               # проброс портов
+docker cp &lt;id&gt;:/path ./local   # скопировать файл из контейнера
+
+docker system df               # сколько занимают образы, контейнеры, тома
+docker system prune -a         # удалить всё неиспользуемое (осторожно)
+docker container prune         # только остановленные контейнеры
+docker image prune -a          # неиспользуемые образы
+docker volume prune            # неиспользуемые тома (данные!)
+docker network prune           # неиспользуемые сети</pre>
+<h2>Частые ошибки</h2>
+<table><tr><th>Симптом</th><th>Причина и решение</th></tr><tr><td><code>port is already allocated</code></td><td>порт занят; поменяй левую часть <code>-p</code> или останови процесс</td></tr><tr><td><code>localhost</code> внутри контейнера не работает</td><td>внутри свой localhost; используй имя сервиса или <code>host.docker.internal</code></td></tr><tr><td>Изменения кода не видны</td><td>нет bind mount или образ не пересобран: <code>docker compose build</code></td></tr><tr><td><code>permission denied</code> на volume</td><td>UID/GID не совпадают; задай <code>user:</code> или права на папку</td></tr><tr><td><code>exec format error</code></td><td>образ собран под другую архитектуру; используй <code>--platform</code></td></tr><tr><td>Контейнер сразу завершается</td><td>смотри <code>docker logs</code>; команда должна работать в foreground</td></tr><tr><td>БД ещё не готова</td><td>добавь healthcheck и <code>depends_on: condition: service_healthy</code></td></tr><tr><td>Секреты попали в образ</td><td>не копируй <code>.env</code>; используй env/secret и <code>.dockerignore</code></td></tr></table>
+<h2>Чек-лист</h2>
+<ul><li><code>.dockerignore</code> не пускает в образ <code>.git</code>, <code>.venv</code>, <code>.env</code>, <code>media</code>.</li><li>Базовый образ зафиксирован по тегу, а не <code>latest</code>.</li><li>Контейнер работает не от root (<code>USER app</code>).</li><li>Есть <code>HEALTHCHECK</code> или проверка в Compose.</li><li>Секреты приходят через <code>.env</code>/secret, а не лежат в Dockerfile.</li><li>Данные БД и пользовательские файлы — в volume.</li><li>Логи не растут бесконечно: настроен <code>logging</code>/ротация.</li><li><code>docker compose config</code> проходит без ошибок.</li><li>После экспериментов не забыт <code>docker system prune</code>.</li></ul>
+<h2>Пример в гайде</h2>
+<p>Django + PostgreSQL в <code>compose/</code>:</p>
+<pre>cd compose
+docker compose up -d
 docker compose logs -f web</pre>
-<p>Открыть в браузере: <strong>http://192.168.31.41:8000/</strong> (адрес-ноутса/localhost).<br>Контейнер = отличная «песочница»: редактируем код по шагам tutorial, ошибка — читаем<br>логи, экспериментируем сколько угодно, база изолирована.</p>
+<p>Открыть: <strong>http://localhost:8000/</strong>. Контейнер — удобная песочница: правим код,<br>читаем логи, экспериментируем, база изолирована.</p>
+<h2>Полезные ссылки</h2>
+<ul><li>Docker: https://docs.docker.com/</li><li>Dockerfile reference: https://docs.docker.com/reference/dockerfile/</li><li>Compose file reference: https://docs.docker.com/compose/compose-file/</li><li>Docker Hub: https://hub.docker.com/</li><li>Alpine Linux: https://alpinelinux.org/</li></ul>
 <footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
  <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
 </main>
