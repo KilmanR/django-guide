@@ -159,11 +159,12 @@ jobs:
           DB_PORT: ${{ env.DB_PORT }}
 
       - name: Деплой
-        uses: appleboy/ssh-action@master
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
-          password: ${{ secrets.SSH_PASSWORD }}
+          key: ${{ secrets.SSH_KEY }}          # безопаснее пароля
+          # fingerprint: ${{ secrets.SSH_FINGERPRINT }}  # опционально, защита от MITM
           script: expect /home/deploy/django_cicd/deploy.exp</pre>
 <hr>
 <h2>6. Разбор по строкам</h2>
@@ -245,16 +246,17 @@ class MyTest(TestCase):
 <p>Он проверяет, что эндпоинт <code>/api/v1/test/</code> отвечает <code>200</code>. Это smoke-тест: жив ли проект и БД.</p>
 <h3>Деплой</h3>
 <pre>- name: Деплой
-  uses: appleboy/ssh-action@master
+  uses: appleboy/ssh-action@v1.2.0
   with:
     host: ${{ secrets.SSH_HOST }}
     username: ${{ secrets.SSH_USER }}
-    password: ${{ secrets.SSH_PASSWORD }}
+    key: ${{ secrets.SSH_KEY }}          # безопаснее пароля
+    # fingerprint: ${{ secrets.SSH_FINGERPRINT }}  # опционально, защита от MITM
     script: expect /home/deploy/django_cicd/deploy.exp</pre>
 <p><code>appleboy/ssh-action</code> подключается к серверу по ssh и выполняет <code>script</code> уже на сервере.</p>
 <table><tr><th>Параметр</th><th>Смысл</th></tr><tr><td><code>host</code></td><td>IP или домен сервера</td></tr><tr><td><code>port</code></td><td>порт ssh, по умолчанию 22</td></tr><tr><td><code>username</code></td><td>пользователь на сервере</td></tr><tr><td><code>password</code></td><td>пароль пользователя</td></tr><tr><td><code>key</code></td><td>приватный ssh-ключ (альтернатива паролю)</td></tr><tr><td><code>script</code></td><td>команды, которые выполнить после подключения</td></tr><tr><td><code>fingerprint</code></td><td>отпечаток ключа сервера (защита от подмены)</td></tr></table>
 <p>Важно:</p>
-<ul><li><code>@master</code> — плавающая версия. Для стабильности лучше закрепить тег, например <code>appleboy/ssh-action@v1.2.0</code>.</li><li>Пароль в секретах — простой вариант, но ssh-ключ безопаснее: создай отдельный deploy-ключ и положи приватную часть в <code>secrets.SSH_KEY</code>.</li><li><code>script</code> может быть многострочным.</li><li>Команда <code>expect /home/deploy/django_cicd/deploy.exp</code> выполняется <strong>на сервере</strong>. Значит, файл <code>deploy.exp</code> должен лежать на сервере по этому пути, а пакет <code>expect</code> — быть установлен.</li></ul>
+<ul><li><code>@v1.2.0</code> — закреплённая версия. <code>@master</code> — плавающая: однажды может сломать деплой без изменений в твоём коде.</li><li>В примере сразу ssh-ключ, а не пароль: приватная часть — в <code>secrets.SSH_KEY</code>, публичная — в <code>~/.ssh/authorized_keys</code> деплой-пользователя. Пароль возможен, но хуже: его можно подобрать или утянуть.</li><li><code>fingerprint</code> — отпечаток ключа сервера. Если задан, action откажется подключаться к подменённому хосту (MITM).</li><li><code>script</code> может быть многострочным.</li><li>Команда <code>expect /home/deploy/django_cicd/deploy.exp</code> выполняется <strong>на сервере</strong>. Значит, файл <code>deploy.exp</code> должен лежать на сервере по этому пути, а пакет <code>expect</code> — быть установлен.</li></ul>
 <hr>
 <h2>7. Secrets: как задать переменные</h2>
 <p>Секреты нужны, чтобы не хранить пароли и ключи в репозитории.</p>
@@ -279,7 +281,7 @@ GRANT ALL PRIVILEGES ON DATABASE test_stocks TO ci_user;</pre>
 <p>GitHub Secrets шифрует значения при хранении и маскирует их в логах, но это не делает их безопасными от ошибок в workflow. Секреты доступны любому workflow в репозитории; если злоумышленник сможет изменить workflow в ветке — он сможет их отправить наружу. Поэтому:</p>
 <ul><li>не запускай деплой из pull request’ов форков;</li><li>защищай основную ветку (branch protection);</li><li>для продакшена используй GitHub Environments с обязательным подтверждением;</li><li>не печатай секреты и их производные (base64, разбитые строки маскируются не всегда);</li><li>ротируй секреты, если они засветились.</li></ul>
 <h3>Какие секреты нужны этому проекту</h3>
-<table><tr><th>Секрет</th><th>Пример значения</th><th>Зачем</th></tr><tr><td><code>SECRET</code></td><td>длинная случайная строка</td><td><code>SECRET_KEY</code> Django</td></tr><tr><td><code>DEBUG_MODE</code></td><td><code>False</code></td><td>режим отладки</td></tr><tr><td><code>ALLOWED_HOSTS</code></td><td><code>example.com,www.example.com</code></td><td>разрешённые хосты</td></tr><tr><td><code>DB_ENGINE</code></td><td><code>django.db.backends.postgresql</code></td><td>движок БД</td></tr><tr><td><code>DB_NAME</code></td><td><code>stocks</code></td><td>имя БД</td></tr><tr><td><code>DB_USER</code></td><td><code>stocks_user</code></td><td>пользователь БД</td></tr><tr><td><code>DB_PASSWORD</code></td><td>пароль</td><td>пароль БД</td></tr><tr><td><code>DB_HOST</code></td><td><code>localhost</code></td><td>хост БД</td></tr><tr><td><code>DB_PORT</code></td><td><code>5432</code></td><td>порт БД</td></tr><tr><td><code>SSH_HOST</code></td><td><code>203.0.113.10</code></td><td>сервер деплоя</td></tr><tr><td><code>SSH_USER</code></td><td><code>deploy</code></td><td>пользователь ssh</td></tr><tr><td><code>SSH_PASSWORD</code></td><td>пароль</td><td>пароль ssh (или <code>SSH_KEY</code>)</td></tr></table>
+<table><tr><th>Секрет</th><th>Пример значения</th><th>Зачем</th></tr><tr><td><code>SECRET</code></td><td>длинная случайная строка</td><td><code>SECRET_KEY</code> Django</td></tr><tr><td><code>DEBUG_MODE</code></td><td><code>False</code></td><td>режим отладки</td></tr><tr><td><code>ALLOWED_HOSTS</code></td><td><code>example.com,www.example.com</code></td><td>разрешённые хосты</td></tr><tr><td><code>DB_ENGINE</code></td><td><code>django.db.backends.postgresql</code></td><td>движок БД</td></tr><tr><td><code>DB_NAME</code></td><td><code>stocks</code></td><td>имя БД</td></tr><tr><td><code>DB_USER</code></td><td><code>stocks_user</code></td><td>пользователь БД</td></tr><tr><td><code>DB_PASSWORD</code></td><td>пароль</td><td>пароль БД</td></tr><tr><td><code>DB_HOST</code></td><td><code>localhost</code></td><td>хост БД</td></tr><tr><td><code>DB_PORT</code></td><td><code>5432</code></td><td>порт БД</td></tr><tr><td><code>SSH_HOST</code></td><td><code>203.0.113.10</code></td><td>сервер деплоя</td></tr><tr><td><code>SSH_USER</code></td><td><code>deploy</code></td><td>пользователь ssh</td></tr><tr><td><code>SSH_KEY</code></td><td>приватный deploy-ключ</td><td>подключение к серверу без пароля</td></tr><tr><td><code>SSH_FINGERPRINT</code></td><td><code>SHA256:...</code></td><td>опционально: защита от MITM</td></tr></table>
 <h3>Секреты и pull request’ы из форков</h3>
 <p>Секреты не передаются в workflow, запущенные из pull request’а форка. Это защита: иначе любой мог бы украсть пароли. Поэтому деплой обычно запускают только на <code>push</code> в основную ветку.</p>
 <h3><code>.env</code> локально и секреты в CI</h3>
@@ -366,10 +368,11 @@ if {![info exists env(SUDO_PASS)]} {
 }
 
 spawn bash -lc "cd /home/deploy/django_cicd &amp;&amp; \
-  git pull origin master &amp;&amp; \
+  git pull --ff-only origin master &amp;&amp; \
   source venv/bin/activate &amp;&amp; \
   pip install -r requirements.txt &amp;&amp; \
   python manage.py migrate --noinput &amp;&amp; \
+  python manage.py collectstatic --noinput &amp;&amp; \
   sudo systemctl restart gunicorn"
 
 expect {
@@ -409,10 +412,11 @@ import pexpect
 
 cmd = (
     "cd /home/deploy/django_cicd &amp;&amp; "
-    "git pull &amp;&amp; "
+    "git pull --ff-only &amp;&amp; "
     "source venv/bin/activate &amp;&amp; "
     "pip install -r requirements.txt &amp;&amp; "
     "python manage.py migrate --noinput &amp;&amp; "
+    "python manage.py collectstatic --noinput &amp;&amp; "
     "sudo systemctl restart gunicorn"
 )
 
@@ -433,14 +437,15 @@ raise SystemExit(child.exitstatus)</pre>
 set -euo pipefail
 
 cd /home/deploy/django_cicd
-git pull origin master
+git pull --ff-only origin master
 source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate --noinput
+python manage.py collectstatic --noinput
 sudo systemctl restart gunicorn</pre>
 <p>И в workflow:</p>
 <pre>script: bash /home/deploy/django_cicd/deploy.sh</pre>
-<p><code>set -euo pipefail</code> останавливает скрипт на первой ошибке — это важно, иначе деплой «пройдёт», а приложение останется сломанным.</p>
+<p><code>set -euo pipefail</code> останавливает скрипт на первой ошибке — это важно, иначе деплой «пройдёт», а приложение останется сломанным. <code>collectstatic</code> обязателен, если статику отдаёт nginx/WhiteNoise: без него на сервере останется старая CSS/JS-версия.</p>
 <hr>
 <h2>10. Ruff вместо flake8</h2>
 <p>В новых проектах удобно использовать <code>ruff</code> — быстрый линтер и форматтер на Rust. Он заменяет <code>flake8</code>, <code>isort</code> и часть <code>pylint</code>, работает в разы быстрее.</p>
@@ -574,15 +579,16 @@ gh run view --log-failed        # лог упавшего шага</pre>
 <h3>Проверка ssh и деплоя</h3>
 <pre>ssh deploy@SERVER
 cd /home/deploy/django_cicd
-git pull
+git pull --ff-only
 source venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate --noinput
+python manage.py collectstatic --noinput
 sudo systemctl restart gunicorn
 sudo systemctl status gunicorn</pre>
 <hr>
 <h2>12. Чек-лист перед первым запуском</h2>
-<ul><li>Репозиторий на GitHub создан, код запушен.</li><li>В <code>.github/workflows/ci.yml</code> правильная ветка в <code>on.push.branches</code>.</li><li><code>requirements.txt</code> содержит Django, DRF, драйвер БД, линтер (<code>ruff</code>).</li><li>Все секреты созданы, имена совпадают с workflow.</li><li><code>DEBUG</code> приводится к bool, <code>ALLOWED_HOSTS</code> не падает без переменной.</li><li><code>services.postgresql</code> использует те же <code>DB_NAME</code>/<code>DB_USER</code>/<code>DB_PASSWORD</code>, что и Django.</li><li><code>DB_HOST</code> для сервиса — <code>localhost</code> (или имя сервиса).</li><li>На сервере установлены <code>git</code>, <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>expect</code> (apt, если деплой через <code>.exp</code>).</li><li><code>deploy.sh</code>/<code>deploy.exp</code> лежит на сервере, исполняемый, с правильными путями.</li><li><code>sudo systemctl restart gunicorn</code> срабатывает без интерактивного пароля (sudoers/NOPASSWD или <code>expect</code>).</li><li>Сайт открывается по домену, статика отдаётся, миграции применились.</li></ul>
+<ul><li>Репозиторий на GitHub создан, код запушен.</li><li>В <code>.github/workflows/ci.yml</code> правильная ветка в <code>on.push.branches</code>.</li><li><code>requirements.txt</code> содержит Django, DRF, драйвер БД, линтер (<code>ruff</code>).</li><li>Все секреты созданы, имена совпадают с workflow; для ssh используется <code>SSH_KEY</code>, а не пароль.</li><li><code>DEBUG</code> приводится к bool, <code>ALLOWED_HOSTS</code> не падает без переменной.</li><li><code>services.postgresql</code> использует те же <code>DB_NAME</code>/<code>DB_USER</code>/<code>DB_PASSWORD</code>, что и Django.</li><li><code>DB_HOST</code> для сервиса — <code>localhost</code> (или имя сервиса).</li><li>На сервере установлены <code>git</code>, <code>python3-pip</code>, <code>python3-venv</code>, <code>postgresql</code>, <code>nginx</code>, <code>expect</code> (apt, если деплой через <code>.exp</code>).</li><li><code>deploy.sh</code>/<code>deploy.exp</code> лежит на сервере, исполняемый, с правильными путями; в нём есть <code>migrate</code> и <code>collectstatic</code>.</li><li><code>sudo systemctl restart gunicorn</code> срабатывает без интерактивного пароля (sudoers/NOPASSWD или <code>expect</code>).</li><li>Сайт открывается по домену, статика отдаётся, миграции применились.</li></ul>
 <hr>
 <h2>13. Полезные ссылки</h2>
 <ul><li>GitHub Actions: https://docs.github.com/en/actions</li><li>Синтаксис workflow: https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions</li><li><code>appleboy/ssh-action</code>: https://github.com/appleboy/ssh-action</li><li>Ruff: https://docs.astral.sh/ruff/</li><li>Django deployment checklist: https://docs.djangoproject.com/en/stable/howto/deployment/checklist/</li><li>Развертывание проекта (module_29): https://kilmanr.github.io/django-guide/module_29_ref_deploy__deploy.html</li><li>CI/CD и GitHub Actions в гайде (module_30): https://kilmanr.github.io/django-guide/module_30_ref_cicd__cicd.html</li></ul>

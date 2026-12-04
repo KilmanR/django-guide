@@ -78,6 +78,33 @@ staticfiles</pre>
 <pre>FROM python:3.12-alpine
 RUN apk add --no-cache gcc musl-dev linux-headers</pre>
 <p>Если сборка не нужна, обычно проще <code>python:3.12-slim</code>.</p>
+<h3>Multi-stage: сборка отдельно от runtime</h3>
+<p>Если зависимости компилируются (<code>psycopg2</code>, <code>Pillow</code>, <code>cryptography</code>),<br>не тащи <code>gcc</code> и <code>-dev</code> пакеты в продакшен-образ. Собери колёса<br>на первом этапе и скопируй только готовые <code>.whl</code> во второй:</p>
+<pre># этап 1: сборка колёс
+FROM python:3.12-slim AS builder
+WORKDIR /build
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+    build-essential libpq-dev \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt
+
+# этап 2: только runtime
+FROM python:3.12-slim AS production
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends libpq5 \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+COPY --from=builder /wheels /wheels
+COPY requirements.txt .
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
+    &amp;&amp; rm -rf /wheels
+COPY . .
+RUN useradd --create-home --uid 10001 app &amp;&amp; chown -R app:app /app
+USER app
+EXPOSE 8000
+CMD ["gunicorn", "project.wsgi:application", "-b", "0.0.0.0:8000"]</pre>
+<p>Что это даёт:<br>- в финальном образе нет компиляторов и заголовочных файлов — меньше размер и поверхность атаки;<br>- runtime-слой кэшируется отдельно от кода;<br>- <code>USER app</code> — контейнер не работает от root.<br>Для <code>Pillow</code> во втором этапе могут понадобиться runtime-библиотеки<br>(<code>libjpeg62-turbo</code>, <code>zlib1g</code>) — проверь <code>ldd</code> или запуск.</p>
 <h2>Сборка и запуск</h2>
 <pre>docker build -t myapp:1.0 .          # собрать образ из Dockerfile в текущей папке
 docker run -d --name myapp \
@@ -164,8 +191,23 @@ docker compose down -v            # вместе с volume (удалит дан�
 docker compose config             # проверить итоговый конфиг</pre>
 <p><code>depends_on</code> без <code>condition</code> ждёт только запуска контейнера, а не готовности БД.<br>Поэтому healthcheck и <code>condition: service_healthy</code> — полезная привычка.</p>
 <h2>Важные детали для Django</h2>
-<ul><li><strong>Порты</strong>: <code>ПОРТ_СНАРУЖИ:ПОРТ_ВНУТРИ</code>. Внутри Django слушает <code>0.0.0.0:8000</code>,</li></ul>
-<p>  снаружи доступен на выбранном порту. <code>0.0.0.0</code> = слушать все адреса.<br>- <strong>Volumes</strong>: bind mount синхронизирует код между диском и контейнером. Изменил<br>  код → перезапусти runserver (или он сам перезапустится с <code>--reload</code>).<br>- <strong>Переменные окружения</strong>: подключение к БД передаётся env-переменными; хост БД —<br>  имя сервиса <code>db</code>, а не <code>localhost</code>.<br>- <strong>База в контейнере</strong>: данные лежат в named volume <code>pgdata</code> и переживают <code>down</code>.<br>  Полный сброс БД — только <code>docker compose down -v</code>.<br>- <strong>Статика</strong>: в контейнере выполни <code>collectstatic</code>, а <code>staticfiles</code> и <code>media</code><br>  вынеси в volume или отдай через nginx/WhiteNoise.<br>- <strong>Миграции</strong>: применяй <code>migrate</code> отдельным шагом или при старте, но не в момент<br>  сборки образа — на сборке нет продакшен-БД.<br>- <strong>Продакшен</strong>: <code>DEBUG=False</code>, <code>ALLOWED_HOSTS</code> заполнен, запуск через gunicorn,<br>  а не <code>runserver</code>.</p>
+<ul>
+<li><strong>Порты</strong>: <code>ПОРТ_СНАРУЖИ:ПОРТ_ВНУТРИ</code>. Внутри Django слушает <code>0.0.0.0:8000</code>,<br>снаружи доступен на выбранном порту. <code>0.0.0.0</code> = слушать все адреса.</li>
+<li><strong>Volumes</strong>: bind mount синхронизирует код между диском и контейнером. Изменил<br>код → перезапусти runserver (или он сам перезапустится с <code>--reload</code>).</li>
+<li><strong>Переменные окружения</strong>: подключение к БД передаётся env-переменными; хост БД —<br>имя сервиса <code>db</code>, а не <code>localhost</code>.</li>
+<li><strong>База в контейнере</strong>: данные лежат в named volume <code>pgdata</code> и переживают <code>down</code>.<br>Полный сброс БД — только <code>docker compose down -v</code>.</li>
+<li><strong>Статика</strong>: в контейнере выполни <code>collectstatic</code>, а <code>staticfiles</code> и <code>media</code><br>вынеси в volume или отдай через nginx/WhiteNoise.</li>
+<li><strong>Миграции</strong>: применяй <code>migrate</code> отдельным шагом или при старте, но не в момент<br>сборки образа — на сборке нет продакшен-БД.</li>
+<li><strong>Продакшен</strong>: <code>DEBUG=False</code>, <code>ALLOWED_HOSTS</code> заполнен, запуск через gunicorn,<br>а не <code>runserver</code>.</li>
+</ul>
+<h3>Переменные окружения в <code>settings.py</code></h3>
+<p>В контейнере <code>.env</code> обычно не нужен: Compose передаёт переменные через<br><code>env_file</code>/<code>environment</code>. В коде читай их из окружения, а не хардкодь:</p>
+<pre>import os
+
+SECRET_KEY = os.environ["SECRET_KEY"]
+DEBUG = os.getenv("DEBUG", "False").lower() == "true"
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost").split(",")</pre>
+<p>Для локального <code>.env</code> удобен <code>python-dotenv</code>; для типов и<br><code>DATABASE_URL</code> — <code>django-environ</code>. Главное правило: один и тот же<br><code>settings.py</code> читает env и локально, и в контейнере, а значения приходят снаружи.</p>
 <h2>Диагностика и уборка</h2>
 <pre>docker inspect &lt;id&gt;            # подробности: сети, volumes, env
 docker stats                   # CPU/память в реальном времени
@@ -182,7 +224,7 @@ docker network prune           # неиспользуемые сети</pre>
 <h2>Частые ошибки</h2>
 <table><tr><th>Симптом</th><th>Причина и решение</th></tr><tr><td><code>port is already allocated</code></td><td>порт занят; поменяй левую часть <code>-p</code> или останови процесс</td></tr><tr><td><code>localhost</code> внутри контейнера не работает</td><td>внутри свой localhost; используй имя сервиса или <code>host.docker.internal</code></td></tr><tr><td>Изменения кода не видны</td><td>нет bind mount или образ не пересобран: <code>docker compose build</code></td></tr><tr><td><code>permission denied</code> на volume</td><td>UID/GID не совпадают; задай <code>user:</code> или права на папку</td></tr><tr><td><code>exec format error</code></td><td>образ собран под другую архитектуру; используй <code>--platform</code></td></tr><tr><td>Контейнер сразу завершается</td><td>смотри <code>docker logs</code>; команда должна работать в foreground</td></tr><tr><td>БД ещё не готова</td><td>добавь healthcheck и <code>depends_on: condition: service_healthy</code></td></tr><tr><td>Секреты попали в образ</td><td>не копируй <code>.env</code>; используй env/secret и <code>.dockerignore</code></td></tr></table>
 <h2>Чек-лист</h2>
-<ul><li><code>.dockerignore</code> не пускает в образ <code>.git</code>, <code>.venv</code>, <code>.env</code>, <code>media</code>.</li><li>Базовый образ зафиксирован по тегу, а не <code>latest</code>.</li><li>Контейнер работает не от root (<code>USER app</code>).</li><li>Есть <code>HEALTHCHECK</code> или проверка в Compose.</li><li>Секреты приходят через <code>.env</code>/secret, а не лежат в Dockerfile.</li><li>Данные БД и пользовательские файлы — в volume.</li><li>Логи не растут бесконечно: настроен <code>logging</code>/ротация.</li><li><code>docker compose config</code> проходит без ошибок.</li><li>После экспериментов не забыт <code>docker system prune</code>.</li></ul>
+<ul><li><code>.dockerignore</code> не пускает в образ <code>.git</code>, <code>.venv</code>, <code>.env</code>, <code>media</code>.</li><li>Базовый образ зафиксирован по тегу, а не <code>latest</code>.</li><li>Для компилируемых зависимостей — multi-stage: компиляторы не попадают в runtime.</li><li>Контейнер работает не от root (<code>USER app</code>).</li><li>Есть <code>HEALTHCHECK</code> или проверка в Compose.</li><li>Секреты приходят через <code>.env</code>/secret, а не лежат в Dockerfile.</li><li>Данные БД и пользовательские файлы — в volume.</li><li>Логи не растут бесконечно: настроен <code>logging</code>/ротация.</li><li><code>docker compose config</code> проходит без ошибок.</li><li>После экспериментов не забыт <code>docker system prune</code>.</li></ul>
 <h2>Пример в гайде</h2>
 <p>Django + PostgreSQL в <code>compose/</code>:</p>
 <pre>cd compose
