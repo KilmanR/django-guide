@@ -77,6 +77,38 @@ Book.objects.filter(...).delete()</pre>
 <pre>choice_set.all()      # обратная связь ForeignKey: q.choice_set.all()
 question.author       # прямая связь
 question.author_set   # обратная (ManyToMany) — convention _set</pre>
+<h2>N+1: почему запросов 61 вместо 2</h2>
+<p>Классическая ловушка: сначала берём список объектов, а потом в цикле дёргаем связанные.</p>
+<pre># плохо: 1 запрос на список + N запросов на авторов
+for book in Book.objects.all():
+    print(book.title, book.author.name)</pre>
+<ul><li><code>select_related("author")</code> — для <code>ForeignKey</code> и <code>OneToOneField</code>: делает <code>JOIN</code>, всё одним запросом.</li><li><code>prefetch_related("books")</code> — для <code>ManyToManyField</code> и обратных <code>ForeignKey</code>: два запроса, склейка в Python.</li></ul>
+<pre># хорошо: 1 запрос
+for book in Book.objects.select_related("author").all():
+    print(book.title, book.author.name)
+
+# обратная связь: 2 запроса вместо 1 + N
+for author in Author.objects.prefetch_related("books"):
+    for book in author.books.all():
+        print(author.name, book.title)</pre>
+<p>Если нужна отфильтрованная подборка — <code>Prefetch</code>:</p>
+<pre>from django.db.models import Prefetch
+
+authors = Author.objects.prefetch_related(
+    Prefetch("books", queryset=Book.objects.filter(pages__gt=500), to_attr="long_books")
+)
+for author in authors:
+    print(author.name, [b.title for b in author.long_books])</pre>
+<h3>Закрепить тестом</h3>
+<p>Чтобы N+1 не вернулся после правки сериализатора, считаем запросы:</p>
+<pre>from django.test import TestCase
+
+class BookListQueryTest(TestCase):
+    def test_query_count_does_not_grow(self):
+        with self.assertNumQueries(2):  # подставь фактическое число
+            response = self.client.get("/api/books/")
+        self.assertEqual(response.status_code, 200)</pre>
+<p>С <code>pytest-django</code> то же самое через фикстуру <code>django_assert_num_queries</code>.</p>
 <h2>Агрегации (через expressions)</h2>
 <pre>from django.db.models import Count, Sum, Avg, Max
 Book.objects.aggregate(total=Sum("pages"), avg=Avg("pages"))
