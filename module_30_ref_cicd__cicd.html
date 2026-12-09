@@ -577,7 +577,7 @@ gh run view --log-failed        # лог упавшего шага</pre>
 <pre>act -j testing</pre>
 <p><code>act</code> запускает workflow в Docker локально. Полной гарантии совпадения с GitHub нет, но для быстрой проверки удобно.</p>
 <h3>Проверка ssh и деплоя</h3>
-<pre>ssh deploy@SERVER
+<pre>ssh "$SSH_USER@$SSH_HOST"
 cd /home/deploy/django_cicd
 git pull --ff-only
 source venv/bin/activate

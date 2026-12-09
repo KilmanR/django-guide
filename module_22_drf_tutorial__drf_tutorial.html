@@ -238,7 +238,8 @@ REST_FRAMEWORK = {
      -H "Content-Type: application/json" -d '{"name": "X"}'
 # HTTP/1.1 401 Unauthorized (или 403 при SessionAuthentication)</pre>
 <p>СBasic-аутентификацией:</p>
-<pre>curl -u admin:secret -X POST http://127.0.0.1:8000/api/sensors/ \
+<pre># логин/пароль — из env/.env, не в команде
+curl -u "$DJANGO_USER:$DJANGO_PASS" -X POST http://127.0.0.1:8000/api/sensors/ \
      -H "Content-Type: application/json" -d '{"name": "X"}'</pre>
 <p>Токены (для мобильных/внешних клиентов):</p>
 <pre>INSTALLED_APPS += ["rest_framework.authtoken"]
@@ -250,7 +251,7 @@ REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"].append(
 from rest_framework.authtoken.views import obtain_auth_token
 urlpatterns += [path("api-token-auth/", obtain_auth_token)]</pre>
 <pre>TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api-token-auth/ \
-        -d "username=admin&amp;password=secret" | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+        -d "username=$DJANGO_USER&amp;password=$DJANGO_PASS" | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
 curl -H "Authorization: Token $TOKEN" http://127.0.0.1:8000/api/sensors/</pre>
 <h2>Шаг 9. Пагинация и фильтры</h2>
 <p>Уже включена в настройках. Проверь:</p>

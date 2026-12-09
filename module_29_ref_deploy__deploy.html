@@ -102,17 +102,27 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'static')   # пример</pre>
 <pre>BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_ROOT = BASE_DIR / "staticfiles"</pre>
 <pre>location /static/ {
-    alias /home/user/django_testing/staticfiles/;
+    alias /srv/myproject/staticfiles/;
 }</pre>
 <p>Разница только в имени папки и стиле записи. Главное — чтобы <code>STATIC_ROOT</code> совпадал с путём в nginx. Часто <code>static/</code> оставляют под исходные файлы приложений, а <code>staticfiles/</code> — под собранные.</p>
 <h2>5. Переменные окружения</h2>
 <pre>import os
-SECRET_KEY = os.getenv('SECRET_KEY', default='the-best-secret-key')
-DEBUG = os.getenv('DEBUG', default='True') == 'True'
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost').split(',')</pre>
+# без дефолтов: если переменная не задана — пусть падает, а не работает с секретом из репозитория
+SECRET_KEY = os.environ["SECRET_KEY"]
+DEBUG = os.getenv("DEBUG", "False").lower() in ("1", "true", "yes")
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")</pre>
+<p>Значения берём из <code>.env</code> рядом с проектом (права <code>600</code>, файл в <code>.gitignore</code>):</p>
+<pre># .env — не коммитить
+SECRET_KEY=change-me
+DEBUG=False
+DJANGO_ALLOWED_HOSTS=example.com,localhost,127.0.0.1
+POSTGRES_DB=appdb
+POSTGRES_USER=app
+POSTGRES_PASSWORD=change-me
+POSTGRES_HOST=127.0.0.1</pre>
 <p>В примере <code>DEBUG=False</code>, <code>ALLOWED_HOSTS = ['example.com', 'localhost', '127.0.0.1']</code>. Файл <code>.env</code> подключается через <code>EnvironmentFile=</code> в systemd-юните; права должны быть <code>600</code>.</p>
 <h2>6. Деплой на собственный сервер — пошагово</h2>
-<p>1. Подготовить проект: настройки в <code>settings.py</code> (DEBUG, SECRET_KEY, ALLOWED_HOSTS, БД, статика).<br>2. <code>git clone …</code> на сервер.<br>3. <code>pip install -r requirements.txt</code> (лучше в venv).<br>4. <code>python manage.py migrate</code> (БД при необходимости установить и настроить заранее).<br>5. <code>python manage.py collectstatic</code>.<br>6. <code>pip install gunicorn</code>, если ещё не стоит.<br>7. Запуск: <code>DEBUG=False SECRET_KEY=some-secret gunicorn my_proj.wsgi -b 0.0.0.0:8000</code>.<br>8. Проверить <code>http://ip_вашего_сервера:8000</code> (без статики может выглядеть страшно).<br>9. <code>apt install nginx</code>.<br>10. Настроить <code>/etc/nginx/sites-available/default</code>.<br>11. <code>nginx -s reload</code>.<br>12. Проверить <code>http://ip_вашего_сервера</code>.</p>
+<p>1. Подготовить проект: настройки в <code>settings.py</code> (DEBUG, SECRET_KEY, ALLOWED_HOSTS, БД, статика).<br>2. <code>git clone …</code> на сервер.<br>3. <code>pip install -r requirements.txt</code> (лучше в venv).<br>4. <code>python manage.py migrate</code> (БД при необходимости установить и настроить заранее).<br>5. <code>python manage.py collectstatic</code>.<br>6. <code>pip install gunicorn</code>, если ещё не стоит.<br>7. Запуск: значения из <code>.env</code> (<code>set -a; . ./.env; set +a</code>), затем <code>gunicorn my_proj.wsgi -b 127.0.0.1:8000</code>. Секрет не передаём аргументом командной строки — он попадёт в историю и <code>ps</code>.<br>8. Проверить <code>http://ip_вашего_сервера:8000</code> (без статики может выглядеть страшно).<br>9. <code>apt install nginx</code>.<br>10. Настроить <code>/etc/nginx/sites-available/default</code>.<br>11. <code>nginx -s reload</code>.<br>12. Проверить <code>http://ip_вашего_сервера</code>.</p>
 <h2>7. Systemd-юнит для Gunicorn</h2>
 <p>Вариант с unix-сокетом (группа <code>www-data</code>):</p>
 <pre>[Unit]
@@ -120,33 +130,35 @@ Description=Service for gunicorn
 After=network.target
 
 [Service]
-User=user
+# appuser и /srv/myproject — замените на свои (systemd не подставляет env в User=)
+User=appuser
 Group=www-data
-WorkingDirectory=/home/user/django_cicd
-ExecStart=/home/user/django_cicd/.venv/bin/gunicorn --workers 3 \
-  -b unix:/home/user/django_cicd/stocks_products/project.sock
+WorkingDirectory=/srv/myproject
+EnvironmentFile=/srv/myproject/.env
+ExecStart=/srv/myproject/.venv/bin/gunicorn --workers 3 \
+  -b unix:/run/myproject/gunicorn.sock myproject.wsgi:application
 
 [Install]
 WantedBy=multi-user.target</pre>
 <p>Вариант с TCP-loopback (отдельный systemd-сервис):</p>
 <pre>[Unit]
-Description=django_testing gunicorn
+Description=myproject gunicorn
 After=network.target postgresql.service
 
 [Service]
-User=deploy
-Group=deploy
-WorkingDirectory=/home/deploy/django_testing
-EnvironmentFile=/home/deploy/django_testing/.env
-ExecStart=/home/deploy/django_testing/.venv/bin/gunicorn \
+User=appuser
+Group=appuser
+WorkingDirectory=/srv/myproject
+EnvironmentFile=/srv/myproject/.env
+ExecStart=/srv/myproject/.venv/bin/gunicorn \
   --workers 2 --worker-class sync --timeout 60 --no-control-socket \
   --bind 127.0.0.1:8001 --access-logfile - --error-logfile - \
-  django_testing.wsgi:application
+  myproject.wsgi:application
 Restart=always
 
 [Install]
 WantedBy=multi-user.target</pre>
-<p>Оба варианта рабочие. Unix-сокет требует <code>Group=www-data</code>, чтобы nginx мог писать в сокет, и <code>proxy_pass http://unix:/path/project.sock:</code>. В TCP-варианте <code>127.0.0.1:8001</code> группа и сокет не нужны; <code>.env</code> обязателен для настроек БД. Gunicorn лежит в venv, в системном PATH его нет — в <code>ExecStart</code> указан полный путь.</p>
+<p>Оба варианта рабочие. Unix-сокет требует <code>Group=www-data</code>, чтобы nginx мог писать в сокет, и <code>proxy_pass http://unix:/path/project.sock:</code>. Группе <code>www-data</code> нужны права на каталог сокета. В TCP-варианте <code>127.0.0.1:8001</code> группа и сокет не нужны; <code>.env</code> обязателен для настроек БД. Gunicorn лежит в venv, в системном PATH его нет — в <code>ExecStart</code> указан полный путь.</p>
 <h2>8. Деплой на платформах</h2>
 <p>Основные cloud-платформы для Django: Google Cloud App Engine, AWS Elastic Beanstalk, Microsoft Azure Web App, IBM Cloud App Service, Oracle Application Container Cloud Service.</p>
 <p>Как выбирать: задержка в целевом регионе, поддержка Django, простота настройки, мониторинг, масштабирование/балансировка, бесплатные лимиты, цена.</p>
@@ -166,7 +178,7 @@ gcloud app deploy
 <p><strong>Google App Engine:</strong><br>- https://cloud.google.com/python/django/appengine (официальная дока)<br>- https://bennettgarner.medium.com/deploying-a-django-application-to-google-app-engine-f9c91a30bd35</p>
 <p><strong>REG.RU:</strong><br>- https://github.com/addirossi/reg_ru_django/tree/main</p>
 <h2>10. Пример стенда</h2>
-<ul><li>Проект: Django-приложение с приложением <code>catalog</code>.</li><li>nginx: <code>80</code> → <code>127.0.0.1:8001</code>; gunicorn из venv, systemd-сервис <code>django_testing.service</code>.</li><li>Проверка: <code>http://localhost/catalog/</code>.</li><li>Наружу не публикуем: внешний туннель смотрит на другой сервис.</li></ul>
+<ul><li>Проект: Django-приложение с приложением <code>catalog</code>.</li><li>nginx: <code>80</code> → <code>127.0.0.1:8001</code>; gunicorn из venv, systemd-сервис <code>myproject.service</code>.</li><li>Проверка: <code>http://localhost/catalog/</code>.</li><li>Наружу не публикуем: внешний туннель смотрит на другой сервис.</li></ul>
 <footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
  <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
 </main>

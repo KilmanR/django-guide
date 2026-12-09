@@ -54,23 +54,30 @@ python3 --version   # 3.x (Django 6.x требует 3.12+)</pre>
 <h3>Ставим драйвер и подключаем</h3>
 <pre>pip install psycopg          # официальный драйвер PostgreSQL для Python</pre>
 <p>В <code>settings.py</code> (<code>DATABASES</code>) заменяем SQLite на PostgreSQL:</p>
-<pre>DATABASES = {
+<pre>import os
+
+DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "mydb",
-        "USER": "django",
-        "PASSWORD": "секрет",         # см. раздел «Безопасность» (.env)
-        "HOST": "127.0.0.1",          # или имя контейнера "db" в docker compose
-        "PORT": "5432",
+        "NAME": os.getenv("POSTGRES_DB", "mydb"),
+        "USER": os.getenv("POSTGRES_USER", "django"),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD"),   # только из env, без дефолта
+        "HOST": os.getenv("POSTGRES_HOST", "127.0.0.1"),  # или "db" в docker compose
+        "PORT": os.getenv("POSTGRES_PORT", "5432"),
     }
 }</pre>
+<p>Значения приходят из <code>.env</code> (см. раздел «Безопасность» ниже) или из переменных<br>окружения контейнера. В коде не должно быть ни пароля, ни адреса боевого сервера.</p>
 <h3>Отличия от SQLite (важные)</h3>
 <ul><li>Слушает порт <code>5432</code>, подключение по сети, а не файлу.</li><li>Миграции те же команды: <code>python manage.py migrate</code>.</li><li><strong>Пароль, HOST и PORT</strong> не должны лежать в репозитории (см. <code>.env</code> ниже).</li><li>Резервная копия делается утилитой <code>pg_dump</code>, а не копированием <code>.db</code> файла.</li></ul>
-<pre># Создать БД и пользователя (пример для Ubuntu-сервера с PostgreSQL 16)
-sudo -u postgres psql -c "CREATE USER django WITH PASSWORD 'секрет';"
-sudo -u postgres psql -c "CREATE DATABASE mydb OWNER django;"
+<pre># Создать БД и пользователя (пример для Ubuntu-сервера с PostgreSQL 16).
+# Пароль задаём интерактивно через \password — в историю shell и в psql -c он не попадёт.
+sudo -u postgres psql
+CREATE USER django;
+\password django
+CREATE DATABASE mydb OWNER django;
+\q
 
-# Проверить подключение Django
+# Проверить подключение Django (пароль берётся из .env)
 python manage.py migrate</pre>
 <p>Если база и Django «глушат» друг друга — сначала проверьте, что сервис поднят<br>(<code>systemctl status postgresql</code>) и разрешён порт/пароль. Ошибки подключения почти всегда<br>про левый <code>HOST</code>, несовпадение пароля или выключенную службу.</p>
 <hr>
@@ -128,11 +135,14 @@ Description=Gunicorn instance — my django site
 After=network.target
 
 [Service]
-User=django
-Group=django
-WorkingDirectory=/home/django/myproject
-Environment="PATH=/home/django/myproject/venv/bin"
-ExecStart=/home/django/myproject/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 3 config.wsgi:application
+# appuser и путь /srv/myproject — замените на свои (systemd не подставляет env в User=)
+User=appuser
+Group=appuser
+WorkingDirectory=/srv/myproject
+# секреты (SECRET_KEY, POSTGRES_*) — из файла окружения, а не в юните
+EnvironmentFile=/srv/myproject/.env
+Environment="PATH=/srv/myproject/venv/bin"
+ExecStart=/srv/myproject/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 3 config.wsgi:application
 
 [Install]
 WantedBy=multi-user.target</pre>
@@ -147,8 +157,8 @@ sudo journalctl -u gunicorn -f            # смотреть логи в реа�
     server_name mydomain.ru www.mydomain.ru;
 
     # Статика и медиа отдаём напрямую, минуя Django
-    location /static/ { alias /home/django/myproject/staticfiles/; }
-    location /media/  { alias /home/django/myproject/media/; }
+    location /static/ { alias /srv/myproject/staticfiles/; }
+    location /media/  { alias /srv/myproject/media/; }
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -204,6 +214,7 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]</pre>
       - static_data:/app/staticfiles
     expose:
       - "8000"            # только внутри сети compose
+    env_file: .env        # секреты и настройки — из файла, не из yaml
     environment:
       - DJANGO_DEBUG=0
       - POSTGRES_HOST=db  # имя сервиса, НЕ localhost!
@@ -212,10 +223,7 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]</pre>
 
   db:
     image: postgres:16-alpine
-    environment:
-      - POSTGRES_USER=django
-      - POSTGRES_PASSWORD=секрет
-      - POSTGRES_DB=mydb
+    env_file: .env        # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
     volumes:
       - pgdata:/var/lib/postgresql/data   # данные переживают пересоздание контейнера
 
@@ -302,9 +310,11 @@ jobs:
 <h3>1. Пароли и настройки не в коде (.env)</h3>
 <p>Файл <code>.env</code> — локальный, в <code>.gitignore</code>. В нём секреты, которые различаются между<br>окружениями:</p>
 <pre># .env (НЕ отправлять в git!)
-DJANGO_SECRET_KEY=...
+DJANGO_SECRET_KEY=change-me
 DJANGO_DEBUG=0
-POSTGRES_PASSWORD=секрет</pre>
+POSTGRES_DB=appdb
+POSTGRES_USER=app
+POSTGRES_PASSWORD=change-me</pre>
 <pre># settings.py
 import os
 from dotenv import load_dotenv

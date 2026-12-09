@@ -127,10 +127,12 @@ docker volume inspect pgdata
 docker volume rm pgdata
 docker volume prune           # удалить все неиспользуемые тома</pre>
 <p>Пример с PostgreSQL:</p>
-<pre>docker run -d --name db \
+<pre># .env (в .gitignore): POSTGRES_USER=..., POSTGRES_PASSWORD=..., POSTGRES_DB=...
+docker run -d --name db \
   -v pgdata:/var/lib/postgresql/data \
-  -e POSTGRES_PASSWORD=secret \
+  --env-file .env \
   postgres:16-alpine</pre>
+<p>Секреты не передаём флагом <code>-e</code> в командной строке: они попадают в <code>docker inspect</code><br>и в историю shell. Держим их в <code>.env</code>, а контейнеру отдаём файл через <code>--env-file</code>.</p>
 <p>Важно: <code>docker volume prune</code> и <code>docker compose down -v</code> удаляют данные. Не запускай<br>их на стенде, где данные нужны.</p>
 <h2>Networks: контейнеры видят друг друга по имени</h2>
 <table><tr><th>Драйвер</th><th>Когда использовать</th></tr><tr><td><code>bridge</code></td><td>по умолчанию; изолированная сеть на одном хосте</td></tr><tr><td><code>host</code></td><td>контейнер использует сеть хоста напрямую</td></tr><tr><td><code>overlay</code></td><td>несколько хостов Docker Swarm</td></tr><tr><td><code>macvlan</code></td><td>контейнер выглядит как физическое устройство в сети</td></tr><tr><td><code>none</code></td><td>сеть отключена</td></tr></table>
@@ -146,8 +148,9 @@ docker run -d --name web --network app-net -p 8000:8000 myapp:1.0</pre>
 docker run --name some-nginx -d -p 8080:80 nginx:1.27
 
 docker login
-docker tag myapp:1.0 username/myapp:1.0
-docker push username/myapp:1.0</pre>
+docker tag myapp:1.0 "$DOCKER_USER/myapp:1.0"
+docker push "$DOCKER_USER/myapp:1.0"</pre>
+<p><code>DOCKER_USER</code> берём из окружения (<code>export DOCKER_USER=...</code>), а не вписываем<br>в команду: так имя пользователя не утекает в репозиторий и скрипты.</p>
 <p>Тег <code>latest</code> — это просто тег, а не «самая стабильная версия». Для продакшена<br>лучше фиксировать конкретные версии (<code>postgres:16.4</code>, <code>python:3.12.7-slim</code>).</p>
 <h2>Docker Compose</h2>
 <p>Файл <code>compose.yaml</code> (или <code>docker-compose.yml</code>) описывает несколько контейнеров<br>и их связи:</p>
@@ -155,13 +158,13 @@ docker push username/myapp:1.0</pre>
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: django
-      POSTGRES_PASSWORD: django
-      POSTGRES_DB: mydb
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U django -d mydb"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -179,6 +182,12 @@ docker push username/myapp:1.0</pre>
 
 volumes:
   pgdata:</pre>
+<p>Значения <code>${...}</code> Compose берёт из файла <code>.env</code> рядом с <code>compose.yaml</code>:</p>
+<pre># .env (НЕ коммитить, добавить в .gitignore)
+POSTGRES_USER=app
+POSTGRES_PASSWORD=change-me
+POSTGRES_DB=appdb</pre>
+<p><code>$$POSTGRES_USER</code> в <code>healthcheck</code> — это <code>$POSTGRES_USER</code> внутри контейнера:<br>одинарный <code>$</code> Compose попытался бы подставить сам.</p>
 <pre>docker compose up -d              # запустить всё
 docker compose ps                 # статус
 docker compose logs -f web        # логи
@@ -191,15 +200,7 @@ docker compose down -v            # вместе с volume (удалит дан�
 docker compose config             # проверить итоговый конфиг</pre>
 <p><code>depends_on</code> без <code>condition</code> ждёт только запуска контейнера, а не готовности БД.<br>Поэтому healthcheck и <code>condition: service_healthy</code> — полезная привычка.</p>
 <h2>Важные детали для Django</h2>
-<ul>
-<li><strong>Порты</strong>: <code>ПОРТ_СНАРУЖИ:ПОРТ_ВНУТРИ</code>. Внутри Django слушает <code>0.0.0.0:8000</code>,<br>снаружи доступен на выбранном порту. <code>0.0.0.0</code> = слушать все адреса.</li>
-<li><strong>Volumes</strong>: bind mount синхронизирует код между диском и контейнером. Изменил<br>код → перезапусти runserver (или он сам перезапустится с <code>--reload</code>).</li>
-<li><strong>Переменные окружения</strong>: подключение к БД передаётся env-переменными; хост БД —<br>имя сервиса <code>db</code>, а не <code>localhost</code>.</li>
-<li><strong>База в контейнере</strong>: данные лежат в named volume <code>pgdata</code> и переживают <code>down</code>.<br>Полный сброс БД — только <code>docker compose down -v</code>.</li>
-<li><strong>Статика</strong>: в контейнере выполни <code>collectstatic</code>, а <code>staticfiles</code> и <code>media</code><br>вынеси в volume или отдай через nginx/WhiteNoise.</li>
-<li><strong>Миграции</strong>: применяй <code>migrate</code> отдельным шагом или при старте, но не в момент<br>сборки образа — на сборке нет продакшен-БД.</li>
-<li><strong>Продакшен</strong>: <code>DEBUG=False</code>, <code>ALLOWED_HOSTS</code> заполнен, запуск через gunicorn,<br>а не <code>runserver</code>.</li>
-</ul>
+<ul><li><strong>Порты</strong>: <code>ПОРТ_СНАРУЖИ:ПОРТ_ВНУТРИ</code>. Внутри Django слушает <code>0.0.0.0:8000</code>, снаружи доступен на выбранном порту. <code>0.0.0.0</code> = слушать все адреса.</li><li><strong>Volumes</strong>: bind mount синхронизирует код между диском и контейнером. Изменил код → перезапусти runserver (или он сам перезапустится с <code>--reload</code>).</li><li><strong>Переменные окружения</strong>: подключение к БД передаётся env-переменными; хост БД — имя сервиса <code>db</code>, а не <code>localhost</code>.</li><li><strong>База в контейнере</strong>: данные лежат в named volume <code>pgdata</code> и переживают <code>down</code>. Полный сброс БД — только <code>docker compose down -v</code>.</li><li><strong>Статика</strong>: в контейнере выполни <code>collectstatic</code>, а <code>staticfiles</code> и <code>media</code> вынеси в volume или отдай через nginx/WhiteNoise.</li><li><strong>Миграции</strong>: применяй <code>migrate</code> отдельным шагом или при старте, но не в момент сборки образа — на сборке нет продакшен-БД.</li><li><strong>Продакшен</strong>: <code>DEBUG=False</code>, <code>ALLOWED_HOSTS</code> заполнен, запуск через gunicorn, а не <code>runserver</code>.</li></ul>
 <h3>Переменные окружения в <code>settings.py</code></h3>
 <p>В контейнере <code>.env</code> обычно не нужен: Compose передаёт переменные через<br><code>env_file</code>/<code>environment</code>. В коде читай их из окружения, а не хардкодь:</p>
 <pre>import os

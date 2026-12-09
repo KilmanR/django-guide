@@ -67,7 +67,8 @@ class BookAdmin(admin.ModelAdmin):
     inlines = [ChapterInline]</pre>
 <h2>Settings — ключевые настройки</h2>
 <pre># settings.py
-SECRET_KEY = "..."            # держите в секрете (env)
+import os
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")  # из .env, не в коде
 DEBUG = True                  # False в проде
 ALLOWED_HOSTS = ["example.com"]  # домен/публичный адрес
 INSTALLED_APPS = ["django.contrib.admin", "django.contrib.auth", ...]

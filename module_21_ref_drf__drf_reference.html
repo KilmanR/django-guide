@@ -232,11 +232,15 @@ REST_FRAMEWORK = {
 <p>Token-аутентификация:</p>
 <pre>INSTALLED_APPS += ["rest_framework.authtoken"]</pre>
 <pre>python manage.py migrate</pre>
-<pre>curl -X POST http://127.0.0.1:8000/api-token-auth/ \
-     -d "username=admin&amp;password=secret"
-# {"token": "9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b"}
+<pre># DJANGO_USER / DJANGO_PASS берём из env или .env, а не пишем в команду
+curl -X POST http://127.0.0.1:8000/api-token-auth/ \
+     -d "username=$DJANGO_USER&amp;password=$DJANGO_PASS"
+# {"token": "..."}
 
-curl -H "Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b" \
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api-token-auth/ \
+     -d "username=$DJANGO_USER&amp;password=$DJANGO_PASS" | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+
+curl -H "Authorization: Token $TOKEN" \
      http://127.0.0.1:8000/api/sensors/</pre>
 <p>JWT (часто в проде): пакет <code>djangorestframework-simplejwt</code>:</p>
 <pre>REST_FRAMEWORK = {
