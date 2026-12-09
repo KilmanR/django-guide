@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flask — альтернатива Django — django-guide</title>
+<meta name="description" content="django-guide · Flask — альтернатива Django — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Flask — альтернатива Django, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Flask — альтернатива Django — django-guide">
+<meta property="og:description" content="django-guide · Flask — альтернатива Django — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#alternativa-flask">Альтернатива: Flask</a> <span class="sep">/</span> <span class="here">Flask — альтернатива Django</span></nav><h1>Flask — альтернатива Django</h1>
+<p>Короткая ветка для случаев, когда Django избыточен. Основа — лекция «Flask» (К. Табельский) и официальная документация Flask 3.x.</p>
+<h2>Когда Flask, а когда Django</h2>
+<table><tr><th>Задача</th><th>Flask</th><th>Django</th></tr><tr><td>Микросервис, маленькое API, mock-сервер</td><td>да, минимум кода</td><td>можно, но тяжелее</td></tr><tr><td>Классический сайт с админкой и ORM</td><td>собирать из расширений</td><td>«всё включено»</td></tr><tr><td>Скорость старта</td><td>выше</td><td>ниже</td></tr><tr><td>Магии и неявных соглашений</td><td>мало</td><td>много</td></tr><tr><td>Готовые auth/admin/migrations</td><td>нет, через расширения</td><td>из коробки</td></tr></table>
+<p>Flask — микрофреймворк: минимальное приложение помещается в один файл, дальше функционал добавляется расширениями. Django — батарейки включены, но за это платим структурой и порогом входа.</p>
+<h2>Установка и запуск</h2>
+<pre>python3 -m venv .venv
+source .venv/bin/activate
+pip install flask
+export FLASK_APP=app.py          # Flask 3: flask --app app run
+flask run --debug</pre>
+<p><code>flask run</code> — только для разработки. В продакшене — WSGI-сервер (gunicorn), см. ниже.</p>
+<h2>Минимальное приложение</h2>
+<pre>from flask import Flask, jsonify
+
+app = Flask(__name__)
+
+@app.get("/hello/")
+def hello():
+    return jsonify({"hello": "world"})
+
+if __name__ == "__main__":
+    app.run(debug=True)          # dev-сервер, не для продакшена</pre>
+<h2>Маршруты и переменные в URL</h2>
+<pre>@app.get("/items/")
+def items():
+    ...
+
+@app.post("/items/")
+def create_item():
+    ...
+
+@app.get("/items/&lt;int:item_id&gt;/")
+def item_detail(item_id: int):
+    ...</pre>
+<p>Конвертеры: <code>&lt;int:...&gt;</code>, <code>&lt;string:...&gt;</code>, <code>&lt;uuid:...&gt;</code>, <code>&lt;path:...&gt;</code>. Без конвертера — строка. Один и тот же путь можно повесить на разные методы через <code>@app.route(..., methods=["GET", "POST"])</code>.</p>
+<h2>Вью-классы: MethodView</h2>
+<p>Для API удобно разнести методы по функциям класса. <code>MethodView</code> сам сопоставляет <code>get</code>/<code>post</code>/<code>patch</code>/<code>delete</code> с HTTP-методами:</p>
+<pre>from flask import jsonify, request
+from flask.views import MethodView
+
+class ItemAPI(MethodView):
+    def get(self, item_id: int):
+        return jsonify({"id": item_id})
+
+    def post(self):
+        data = request.get_json()
+        return jsonify(data), 201
+
+app.add_url_rule(
+    "/items/&lt;int:item_id&gt;/",
+    view_func=ItemAPI.as_view("item"),
+)</pre>
+<h2>Что приходит в запросе</h2>
+<table><tr><th>Источник</th><th>Как читать</th></tr><tr><td>query string</td><td><code>request.args</code></td></tr><tr><td>JSON body</td><td><code>request.get_json()</code> (при неверном JSON — 400)</td></tr><tr><td>заголовки</td><td><code>request.headers</code></td></tr><tr><td>cookies</td><td><code>request.cookies</code></td></tr><tr><td>форма</td><td><code>request.form</code> / <code>request.files</code></td></tr></table>
+<pre>data = request.get_json()
+token = request.headers.get("Authorization")
+page = request.args.get("page", 1, type=int)</pre>
+<h2>Ошибки и HTTP-статусы</h2>
+<table><tr><th>Статус</th><th>Когда</th></tr><tr><td>200</td><td>OK</td></tr><tr><td>201</td><td>создано</td></tr><tr><td>400</td><td>неверный формат запроса</td></tr><tr><td>401</td><td>не авторизован</td></tr><tr><td>404</td><td>нет такой записи</td></tr><tr><td>500</td><td>внутренняя ошибка</td></tr></table>
+<p>Своё исключение + единый обработчик:</p>
+<pre>from flask import jsonify
+
+class ApiError(Exception):
+    def __init__(self, status_code: int, message):
+        self.status_code = status_code
+        self.message = message
+
+@app.errorhandler(ApiError)
+def handle_api_error(err: ApiError):
+    response = jsonify({"status": "error", "message": err.message})
+    response.status_code = err.status_code
+    return response</pre>
+<pre>raise ApiError(404, "resource not found")</pre>
+<p>Для стандартных кодов хватает <code>abort(404)</code> и <code>@app.errorhandler(404)</code>.</p>
+<h2>Валидация: pydantic v2</h2>
+<pre>from pydantic import BaseModel, ValidationError, field_validator
+
+class ItemIn(BaseModel):
+    name: str
+    price: int
+
+    @field_validator("name")
+    @classmethod
+    def name_not_empty(cls, value: str) -&gt; str:
+        if not value.strip():
+            raise ValueError("name must not be empty")
+        return value
+
+def validate(data: dict, model: type[BaseModel]) -&gt; dict:
+    try:
+        return model.model_validate(data).model_dump(exclude_none=True)
+    except ValidationError as error:
+        raise ApiError(400, error.errors())</pre>
+<p>В лекции используется pydantic v1 (<code>@validator</code>). В v2 он переименован в <code>field_validator</code>, а <code>parse_obj</code>/<code>dict</code> — в <code>model_validate</code>/<code>model_dump</code>.</p>
+<h2>База данных</h2>
+<p>Во Flask нет встроенного ORM. Варианты: SQLAlchemy / Flask-SQLAlchemy, PonyORM, голый SQL. Пароли — только хешами, никогда плейнтекстом.</p>
+<pre>import os
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import Mapped, mapped_column
+
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]
+db = SQLAlchemy(app)
+
+class Item(db.Model):
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+
+with app.app_context():
+    db.create_all()
+
+db.session.add(Item(name="box"))
+db.session.commit()
+items = db.session.scalars(db.select(Item)).all()</pre>
+<p>Миграции — Flask-Migrate (Alembic): <code>flask db init</code>, <code>flask db migrate -m "..."</code>, <code>flask db upgrade</code>. Без миграций <code>create_all()</code> не обновит существующие таблицы.</p>
+<p>Хеширование паролей:</p>
+<pre>from werkzeug.security import generate_password_hash, check_password_hash
+
+password_hash = generate_password_hash(password)
+check_password_hash(password_hash, password)</pre>
+<h2>Конфиг и секреты</h2>
+<pre>import os
+
+app.config["SECRET_KEY"] = os.environ["FLASK_SECRET_KEY"]
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]</pre>
+<p><code>.env</code> не коммитим, права <code>600</code>; в systemd — <code>EnvironmentFile=/srv/myproject/.env</code>. Локально удобен <code>python-dotenv</code>, но значения всё равно приходят из окружения, а не из кода.</p>
+<h2>Продакшен</h2>
+<pre>pip install gunicorn
+gunicorn -w 4 -b 127.0.0.1:8000 "app:app"</pre>
+<p><code>app:app</code> — модуль и переменная приложения; для фабрики — <code>"app:create_app()"</code>. Дальше nginx проксирует на <code>127.0.0.1:8000</code>, а systemd держит процесс:</p>
+<pre>[Service]
+User=appuser
+WorkingDirectory=/srv/myproject
+EnvironmentFile=/srv/myproject/.env
+ExecStart=/srv/myproject/.venv/bin/gunicorn -w 4 -b 127.0.0.1:8000 app:app
+Restart=always</pre>
+<h2>Читшит</h2>
+<table><tr><th>Команда</th><th>Зачем</th></tr><tr><td><code>flask --app app run --debug</code></td><td>dev-сервер с автоперезагрузкой</td></tr><tr><td><code>flask --app app routes</code></td><td>список маршрутов</td></tr><tr><td><code>flask --app app shell</code></td><td>REPL с контекстом приложения</td></tr><tr><td><code>gunicorn -w 4 "app:app"</code></td><td>продакшен-WSGI</td></tr><tr><td><code>flask db upgrade</code></td><td>применить миграции</td></tr><tr><td><code>pip install flask flask-sqlalchemy flask-migrate pydantic gunicorn</code></td><td>типовой набор</td></tr></table>
+<table><tr><th>Django</th><th>Flask</th></tr><tr><td><code>urls.py</code> + <code>path()</code></td><td><code>@app.get</code> / <code>app.add_url_rule</code></td></tr><tr><td>views + DRF</td><td><code>MethodView</code> + <code>jsonify</code></td></tr><tr><td>models + ORM</td><td>SQLAlchemy / Flask-SQLAlchemy</td></tr><tr><td>migrations</td><td>Flask-Migrate</td></tr><tr><td><code>settings.py</code></td><td><code>app.config</code> + env</td></tr><tr><td><code>runserver</code></td><td><code>flask run</code> / gunicorn</td></tr></table>
+<h2>Полезные ссылки</h2>
+<ul><li>Flask: https://flask.palletsprojects.com</li><li>Flask-SQLAlchemy: https://flask-sqlalchemy.readthedocs.io</li><li>Pydantic: https://docs.pydantic.dev</li><li>Gunicorn: https://docs.gunicorn.org</li><li>Авторизация во Flask (примеры): https://blog.miguelgrinberg.com/post/restful-authentication-with-flask</li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>
