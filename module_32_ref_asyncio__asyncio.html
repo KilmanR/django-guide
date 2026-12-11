@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event loop и asyncio — django-guide</title>
+<meta name="description" content="django-guide · Event loop и asyncio — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta name="keywords" content="django, учебник, справочник, туториал, python, django girls, mdn, Event loop и asyncio, on русском, github pages">
+<meta name="author" content="Big Pickle и Саша">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="django-guide">
+<meta property="og:title" content="Event loop и asyncio — django-guide">
+<meta property="og:description" content="django-guide · Event loop и asyncio — шпаргалка команд, документация и туториалы по Django на русском.">
+<meta property="og:url" content="https://kilmanr.github.io/django-guide/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="index.html">django-guide</a>
+    <nav>
+      <a href="index.html">Разделы</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Переключить тему">🌓</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+<nav class="breadcrumbs" aria-label="Хлебные крошки"><a href="index.html">Главная</a> <span class="sep">/</span> <a href="index.html#async-asyncio">Асинхронность: asyncio</a> <span class="sep">/</span> <span class="here">Event loop и asyncio</span></nav><h1>Event loop и asyncio</h1>
+<p>Короткий справочник по стандартной библиотеке Python 3.12+. Основа — официальная документация <code>asyncio</code> и раздел Django об асинхронности.</p>
+<h2>Event loop в одном абзаце</h2>
+<p>Event loop — это планировщик. Он держит очередь готовых задач и callbacks, выполняет их по одной в одном потоке и переключается, когда задача доходит до <code>await</code>. Пока одна корутина ждёт сеть или таймер, loop успевает поработать с другими.</p>
+<ul><li>Это конкурентность, а не параллелизм: два CPU-тяжёлых куска одновременно не пойдут.</li><li>Любой блокирующий вызов (<code>time.sleep</code>, синхронный <code>requests</code>, тяжёлый цикл) замораживает весь loop и все задачи в нём.</li><li>Для настоящего параллелизма CPU-задач нужны процессы, а не задачи asyncio.</li></ul>
+<h2>Зачем это нужно: IO-bound задачи и потоки</h2>
+<p>IO-bound задача — та, где время уходит на ожидание внешнего устройства, а не на вычисления:</p>
+<ul><li>чтение и запись файлов;</li><li>ввод/вывод в <code>stdin</code>/<code>stdout</code>;</li><li>сетевые запросы — HTTP, БД, внешние API.</li></ul>
+<p>У типичного запроса к БД три фазы: отправить запрос → подождать ответ → обработать данные. Ожидание занимает бо́льшую часть времени, и именно его хочется убрать.</p>
+<p>Потоки решают проблему частично: пока один поток ждёт, другой работает. Но у этого есть цена:</p>
+<ul><li>число потоков ограничено (<code>/proc/sys/kernel/threads-max</code>), и каждый поток занимает память под стек;</li><li>не все объекты потокобезопасны — появляются блокировки и связанные с ними баги;</li><li>переключение контекста между потоками не бесплатно.</li></ul>
+<p>Event loop обходится без лишних потоков: пока одна корутина ждёт, loop выполняет другие. Ответы приходят по мере готовности, а не в порядке запуска.</p>
+<h2>Два уровня API</h2>
+<ul><li><strong>High-level</strong> — для приложений: <code>asyncio.run</code>, <code>create_task</code>, <code>TaskGroup</code>, <code>gather</code>, <code>Queue</code>, <code>timeout</code>.</li><li><strong>Low-level</strong> — для библиотек и фреймворков: сам event loop, транспорты, протоколы, <code>call_soon</code>.</li></ul>
+<p>В обычном коде нужен почти только high-level. Low-level всплывает, когда пишешь свою async-библиотеку или обёртку над чужим колбэк-API.</p>
+<h2>Запуск: asyncio.run</h2>
+<pre>import asyncio
+
+async def main():
+    await asyncio.sleep(1)
+    return "ok"
+
+result = asyncio.run(main())</pre>
+<p><code>asyncio.run()</code> создаёт event loop, выполняет корутину, закрывает loop и возвращает результат. Это штатная точка входа. Внутри уже работающего loop вызывать его нельзя — будет <code>RuntimeError</code>.</p>
+<p>В библиотеках и внутри корутин loop не создают, а берут текущий:</p>
+<pre>loop = asyncio.get_running_loop()</pre>
+<p>Ручное управление (<code>new_event_loop</code>, <code>run_until_complete</code>, <code>close</code>) нужно фреймворкам и тестам. В прикладном коде почти всегда достаточно <code>asyncio.run</code>.</p>
+<h2>Корутины и await</h2>
+<pre>async def say_after(delay, text):
+    await asyncio.sleep(delay)
+    print(text)
+
+async def main():
+    await say_after(1, "hello")
+    await say_after(2, "world")
+
+asyncio.run(main())</pre>
+<p>Здесь две операции идут последовательно: около трёх секунд. <code>await</code> не запускает вторую задачу сам по себе — он лишь отдаёт управление loop, пока ждём первую.</p>
+<h2>Практика: HTTP-клиент на aiohttp</h2>
+<p><code>requests</code> блокирующий, поэтому в async-коде для HTTP берут асинхронный клиент. Классический вариант — <code>aiohttp</code> (ставится отдельно: <code>pip install aiohttp</code>):</p>
+<pre>import asyncio
+import aiohttp
+
+async def fetch(url):
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url) as response:
+            return await response.text()
+
+async def main():
+    html = await fetch("https://example.com")
+    print(html[:80])
+
+asyncio.run(main())</pre>
+<ul><li><code>async with</code> сам закрывает сессию и ответ — это надёжнее ручных <code>await session.close()</code>.</li><li>Сессию создают один раз на приложение и переиспользуют: внутри неё пул соединений. Создавать её на каждый запрос — учебный пример, в реальном коде так не делают.</li><li><code>await response.text()</code> ждёт тело ответа; до этого запрос уже отправлен, но данные ещё не прочитаны.</li></ul>
+<h2>Конкурентность: create_task, TaskGroup, gather</h2>
+<p><code>create_task</code> планирует корутину немедленно и возвращает <code>Task</code>:</p>
+<pre>async def main():
+    task1 = asyncio.create_task(say_after(1, "hello"))
+    task2 = asyncio.create_task(say_after(2, "world"))
+    await task1
+    await task2</pre>
+<p>Обе задачи стартуют почти сразу, суммарно около двух секунд. Важно хранить ссылку на задачу: loop держит только слабую ссылку, и задача может исчезнуть до завершения.</p>
+<p><code>TaskGroup</code> (Python 3.11+) — современный способ, если задачи связаны: при падении одной остальные отменяются, исключения не теряются.</p>
+<pre>async def main():
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(say_after(1, "hello"))
+        tg.create_task(say_after(2, "world"))
+    # здесь обе задачи уже завершены</pre>
+<p><code>gather</code> запускает несколько awaitable и возвращает список результатов в порядке аргументов:</p>
+<pre>results = await asyncio.gather(
+    fetch_user(1),
+    fetch_user(2),
+    fetch_user(3),
+)</pre>
+<p><code>gather</code> возвращает результаты в порядке аргументов, хотя выполняются задачи по готовности: кто ответил первым — тот и завершился первым. Порядок в списке результатов при этом не меняется. Если порядок фактического выполнения важен для вывода — печатай внутри задач, а не после <code>gather</code>.</p>
+<table><tr><th>Инструмент</th><th>Когда брать</th></tr><tr><td><code>create_task</code></td><td>фоновая задача, которой управляешь сам</td></tr><tr><td><code>TaskGroup</code></td><td>группа связанных задач, нужна отмена всех при ошибке</td></tr><tr><td><code>gather</code></td><td>получить результаты пачки задач одним списком</td></tr></table>
+<p>У <code>gather</code> есть ловушка: при ошибке одного awaitable остальные не отменяются, а продолжают работать, если не передать <code>return_exceptions=True</code> и не разобрать результат.</p>
+<h2>Таймауты и отмена</h2>
+<p><code>asyncio.timeout</code> (3.11+) ограничивает ожидание и превращает внутренний <code>CancelledError</code> в <code>TimeoutError</code>:</p>
+<pre>async def main():
+    try:
+        async with asyncio.timeout(10):
+            await long_running_task()
+    except TimeoutError:
+        print("не успели")</pre>
+<p><code>TimeoutError</code> ловится снаружи блока. Старый вариант — <code>await asyncio.wait_for(coro, timeout=10)</code>.</p>
+<p>Отмена задачи:</p>
+<pre>task = asyncio.create_task(work())
+task.cancel()
+try:
+    await task
+except asyncio.CancelledError:
+    print("отменена")</pre>
+<p><code>CancelledError</code> — это не обычная ошибка. В библиотечном коде его нельзя глотать: cleanup делается в <code>finally</code>, а исключение пробрасывается дальше.</p>
+<h2>Блокирующий код</h2>
+<p>Синхронный вызов внутри корутины останавливает весь loop. Для блокирующего I/O его выносят в поток:</p>
+<pre>import asyncio
+import requests
+
+async def main():
+    response = await asyncio.to_thread(
+        requests.get, "https://example.com", timeout=10
+    )
+    print(response.status_code)</pre>
+<p><code>asyncio.to_thread</code> (3.9+) подходит для файлов, <code>requests</code>, драйверов без async-API. Для CPU-задач нужен пул процессов: <code>loop.run_in_executor(ProcessPoolExecutor(), func, ...)</code>.</p>
+<p>Debug-режим показывает медленные callbacks (дольше 100 мс) и операции ввода-вывода:</p>
+<pre>asyncio.run(main(), debug=True)</pre>
+<p>Или переменной окружения <code>PYTHONASYNCIODEBUG=1</code>.</p>
+<h2>Примитивы синхронизации</h2>
+<table><tr><th>Примитив</th><th>Зачем</th></tr><tr><td><code>asyncio.Lock</code></td><td>эксклюзивный доступ к общему состоянию</td></tr><tr><td><code>asyncio.Event</code></td><td>«подождать, пока кто-то не выставит флаг»</td></tr><tr><td><code>asyncio.Semaphore</code></td><td>ограничить число одновременных операций</td></tr><tr><td><code>asyncio.Queue</code></td><td>очередь producer/consumer внутри процесса</td></tr></table>
+<pre>lock = asyncio.Lock()
+
+async with lock:
+    shared_state.update(...)</pre>
+<p>Все они не потокобезопасны. Для синхронизации между OS-потоками берут <code>threading</code>, а в loop из другого потока заходят только через <code>loop.call_soon_threadsafe(...)</code>.</p>
+<h2>Сеть: streams</h2>
+<p>Высокоуровневый API поверх транспортов. Клиент:</p>
+<pre>import asyncio
+
+async def echo_client():
+    reader, writer = await asyncio.open_connection("127.0.0.1", 8888)
+    writer.write(b"hello\n")
+    await writer.drain()
+    print(await reader.readline())
+    writer.close()
+    await writer.wait_closed()
+
+asyncio.run(echo_client())</pre>
+<p>Сервер:</p>
+<pre>async def handle(reader, writer):
+    while data := await reader.readline():
+        writer.write(data)
+        await writer.drain()
+    writer.close()
+    await writer.wait_closed()
+
+async def main():
+    server = await asyncio.start_server(handle, "127.0.0.1", 8888)
+    async with server:
+        await server.serve_forever()
+
+asyncio.run(main())</pre>
+<p><code>writer.drain()</code> — это backpressure: ждём, пока буфер отправки освободится. <code>wait_closed()</code> — дождаться закрытия сокета.</p>
+<h2>Event loop API</h2>
+<p>В прикладном коде loop напрямую почти не нужен, но полезно знать:</p>
+<table><tr><th>Вызов</th><th>Что делает</th></tr><tr><td><code>get_running_loop()</code></td><td>текущий loop внутри корутины/callback</td></tr><tr><td><code>loop.call_soon(fn, *args)</code></td><td>выполнить callback на следующем тике</td></tr><tr><td><code>loop.call_later(delay, fn)</code></td><td>выполнить callback через delay секунд</td></tr><tr><td><code>loop.create_task(coro)</code></td><td>то же, что <code>asyncio.create_task</code></td></tr><tr><td><code>loop.run_in_executor(...)</code></td><td>выполнить sync-функцию в пуле</td></tr><tr><td><code>loop.stop()</code></td><td>остановить loop (обычно только фреймворки)</td></tr></table>
+<p>Политики loop (<code>get_event_loop_policy</code>) устарели: в Python 3.14 они deprecated, в 3.16 их убирают. Новый код не должен на них опираться.</p>
+<h2>asyncio и Django</h2>
+<p>Django умеет async views и async ORM. Но это не значит, что весь проект автоматически становится асинхронным.</p>
+<pre>async def my_view(request):
+    data = await fetch_external_api()
+    return JsonResponse(data)</pre>
+<ul><li>Async views работают и под WSGI, но полноценный async-стек даёт ASGI (uvicorn, daphne). Под WSGI async view получает свой одноразовый loop, а выигрыша от async-стека нет.</li><li>Синхронный ORM нельзя <code>await</code>-ить. Либо async-методы (<code>acreate</code>, <code>aget</code>, <code>async for</code> по queryset), либо мост:</li></ul>
+<pre>from asgiref.sync import sync_to_async
+
+book = await sync_to_async(Book.objects.get)(pk=1)</pre>
+<ul><li>Транзакции в async-режиме пока не поддерживаются. Кусок с транзакцией пишут синхронной функцией и вызывают через <code>sync_to_async</code>.</li><li><code>CONN_MAX_AGE</code> в async-режиме отключают, вместо него — пул соединений БД.</li><li>Фоновые задачи не запускают через <code>create_task</code> в обработчике запроса: задача умрёт вместе с loop или потеряется. Для долгой работы — очередь/Celery.</li><li>Для async-тестов — <code>pytest-asyncio</code> и async-клиент.</li></ul>
+<p>Одна задача Django-запроса не должна блокировать loop синхронными вызовами. Если внутри async view появился <code>requests</code>, <code>time.sleep</code> или тяжёлый ORM-запрос без <code>sync_to_async</code>, все остальные запросы в этом worker встанут.</p>
+<h2>Читшит</h2>
+<table><tr><th>Код</th><th>Зачем</th></tr><tr><td><code>asyncio.run(main())</code></td><td>точка входа</td></tr><tr><td><code>await asyncio.sleep(1)</code></td><td>неблокирующая пауза</td></tr><tr><td><code>asyncio.create_task(coro)</code></td><td>запустить конкурентно</td></tr><tr><td><code>async with asyncio.TaskGroup() as tg:</code></td><td>группа задач с общей отменой</td></tr><tr><td><code>await asyncio.gather(*coros)</code></td><td>дождаться пачки</td></tr><tr><td><code>async with asyncio.timeout(10):</code></td><td>таймаут</td></tr><tr><td><code>await asyncio.to_thread(func, ...)</code></td><td>blocking I/O в потоке</td></tr><tr><td><code>asyncio.run(main(), debug=True)</code></td><td>искать медленные callbacks</td></tr><tr><td><code>await asyncio.open_connection(...)</code></td><td>TCP-клиент</td></tr><tr><td><code>await asyncio.start_server(...)</code></td><td>TCP-сервер</td></tr><tr><td><code>async with aiohttp.ClientSession() as s:</code></td><td>HTTP-клиент с пулом соединений</td></tr></table>
+<h2>Частые ошибки</h2>
+<table><tr><th>Симптом</th><th>Причина</th></tr><tr><td><code>coroutine was never awaited</code></td><td>забыл <code>await</code> или <code>asyncio.run</code></td></tr><tr><td><code>This event loop is already running</code></td><td>вложенный <code>asyncio.run</code></td></tr><tr><td><code>Task exception was never retrieved</code></td><td>task не дождались и потеряли ссылку</td></tr><tr><td>всё приложение зависло</td><td>блокирующий вызов внутри корутины</td></tr><tr><td><code>attached to a different loop</code></td><td>объект (lock, session, клиент) создан в другом loop</td></tr><tr><td><code>CancelledError</code> проглочен</td><td>нельзя гасить отмену без повторного raise</td></tr></table>
+<h2>Полезные ссылки</h2>
+<ul><li>asyncio: https://docs.python.org/3/library/asyncio.html</li><li>Coroutines and tasks: https://docs.python.org/3/library/asyncio-task.html</li><li>Event loop: https://docs.python.org/3/library/asyncio-eventloop.html</li><li>Streams: https://docs.python.org/3/library/asyncio-stream.html</li><li>Developing with asyncio: https://docs.python.org/3/library/asyncio-dev.html</li><li>aiohttp, клиент: https://docs.aiohttp.org/en/stable/client_quickstart.html</li><li>Django и async: https://docs.djangoproject.com/en/stable/topics/async/</li></ul>
+<footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
+ <a href="https://github.com/KilmanR/django-guide/issues">Сообщить об ошибке</a></footer>
+</main>
+
+<script>
+(function () {
+  var b = document.getElementById("themeToggle");
+  if (b) b.addEventListener("click", function () {
+    var d = document.documentElement.getAttribute("data-theme") === "dark";
+    document.documentElement.setAttribute("data-theme", d ? "light" : "dark");
+    try { localStorage.setItem("theme", d ? "light" : "dark"); } catch (e) {}
+  });
+})();
+</script>
+
+</body>
+</html>
