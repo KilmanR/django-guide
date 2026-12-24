@@ -153,6 +153,103 @@ async def main():
 async with lock:
     shared_state.update(...)</pre>
 <p>Все они не потокобезопасны. Для синхронизации между OS-потоками берут <code>threading</code>, а в loop из другого потока заходят только через <code>loop.call_soon_threadsafe(...)</code>.</p>
+<h2>Практика: асинхронный ETL (API → PostgreSQL)</h2>
+<p>Типовая задача: вытянуть список сущностей из HTTP API, для каждой разрешить ссылки на связанные объекты (планета, фильмы, корабли) и записать результат в БД. Здесь сходятся почти все примитивы из предыдущих разделов — и несколько ловушек, которые не видны на учебных примерах.</p>
+<p>Ниже — обезличенный сквозной пример на <code>aiohttp</code> + <code>asyncpg</code>. Адрес API и параметры подключения берутся из переменных окружения.</p>
+<h3>Ограничиваем конкурентность на уровне всех запросов</h3>
+<p><code>Semaphore</code> ставится на границе <strong>каждого</strong> HTTP-запроса, а не только на верхний цикл по сущностям. Иначе один вызов <code>fetch_character</code> откроет внутри себя ещё несколько вложенных запросов, и реальное число одновременных соединений умножится на число сущностей в батче:</p>
+<pre>import asyncio
+import aiohttp
+import os
+
+API_BASE = os.environ["API_BASE"]
+MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT", "10"))
+semaphore = asyncio.Semaphore(MAX_CONCURRENT)
+
+
+async def fetch_json(session, path):
+    url = f"{API_BASE}{path}"
+    async with semaphore, session.get(
+        url, timeout=aiohttp.ClientTimeout(total=30)
+    ) as resp:
+        resp.raise_for_status()
+        return await resp.json()</pre>
+<p><code>async with semaphore, session.get(...)</code> — один блок на две асинхронные переменные: сначала захватываем слот, потом делаем запрос, при выходе слот освобождается даже при ошибке.</p>
+<h3>Дедупликация запросов, которые уже в полёте</h3>
+<p>Сотни сущностей ссылаются на одну и ту же планету и одни и те же фильмы. Если для каждой вызывать <code>fetch_json</code> напрямую, один и тот же URL будет запрошен десятки раз. Обычный словарь-кэш тут не спасает: все задачи стартуют одновременно, когда кэш ещё пуст.</p>
+<p>Помогает кэш <strong>задач</strong>: ключ → уже запущенный <code>Task</code>. Первый вызов создаёт задачу, остальные просто ждут её результата:</p>
+<pre>cache = {}
+cache_tasks = {}
+
+
+async def resolve_name(session, path, field="name"):
+    key = (path, field)
+    if key in cache:
+        return cache[key]
+    if key not in cache_tasks:
+        cache_tasks[key] = asyncio.create_task(_fetch_field(session, path, field))
+    value = await cache_tasks[key]
+    cache[key] = value
+    return value
+
+
+async def _fetch_field(session, path, field):
+    data = await fetch_json(session, path)
+    return data.get("fields", {}).get(field, "")</pre>
+<p>Это прямое применение правила из раздела про <code>create_task</code>: ссылка на задачу хранится в словаре, поэтому loop не потеряет её, а все ожидающие получат один и тот же результат. Один общий <code>Task</code> на уникальный URL вместо N одинаковых запросов.</p>
+<h3>Повторы с экспоненциальным backoff</h3>
+<p>Внешний API может отвечать таймаутом или 5xx. Ретрай с нарастающей паузой разгружает сервер и даёт ему восстановиться:</p>
+<pre>async def fetch_json(session, path, retries=3):
+    url = f"{API_BASE}{path}"
+    for attempt in range(retries):
+        try:
+            async with semaphore, session.get(
+                url, timeout=aiohttp.ClientTimeout(total=30)
+            ) as resp:
+                resp.raise_for_status()
+                return await resp.json()
+        except (TimeoutError, aiohttp.ClientError):
+            if attempt == retries - 1:
+                raise
+            await asyncio.sleep(2 * (attempt + 1))</pre>
+<p>В продакшене вместо ручного цикла обычно берут <code>tenacity</code>: <code>@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))</code> — меньше бойлерплейта, проще настраивать.</p>
+<h3>Батчи вместо одного огромного gather</h3>
+<p><code>gather</code> на все 1000 ID сразу — это 1000 корутин с первого тика. Обрабатывают пачками (<code>itertools.batched</code>, Python 3.12+), а семафор ограничивает реальный параллелизм внутри пачки:</p>
+<pre>from itertools import batched
+
+for batch in batched(range(1, total + 1), MAX_CONCURRENT):
+    results = await asyncio.gather(
+        *(fetch_one(session, uid) for uid in batch),
+        return_exceptions=True,
+    )
+    # разобрать результаты, отбросить исключения, записать пачку</pre>
+<p><code>return_exceptions=True</code> не даёт одной упавшей задаче отменить остальных — но тогда исключения нужно явно проверить (<code>isinstance(r, Exception)</code>), иначе они тихо попадут в данные.</p>
+<h3>Идемпотентная запись: UPSERT</h3>
+<p>Если записать результаты обычным <code>INSERT</code>, повторный запуск скрипта упадёт на конфликте первичного ключа. Для ETL важна идемпотентность: запуск дважды (или после сбоя на середине) должен привести к тому же состоянию. В <code>asyncpg</code> это делается через <code>ON CONFLICT DO UPDATE</code>:</p>
+<pre>UPSERT = """
+INSERT INTO people (id, name, homeworld, films)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE SET
+    name = EXCLUDED.name,
+    homeworld = EXCLUDED.homeworld,
+    films = EXCLUDED.films,
+    updated_at = CURRENT_TIMESTAMP
+"""
+
+await conn.execute(UPSERT, person_id, name, homeworld, films)</pre>
+<p>Есть компромисс: поштучный UPSERT на каждую запись даёт устойчивость к сбою (упал на 50-й — первые 49 уже в БД), но делает N обращений. Один батчевый <code>INSERT</code>/<code>commit</code> быстрее, но работает по принципу «всё или ничего». Выбор зависит от того, насколько дорог повторный прогон.</p>
+<h3>Сравнение с синхронным вариантом</h3>
+<p>Чтобы увидеть выигрыш, замеряют один и тот же набор запросов в двух режимах:</p>
+<pre>start = time.perf_counter()
+for uid in range(1, 21):
+    requests.get(f"{API_BASE}/people/{uid}", timeout=10)   # последовательно
+print("sync:", time.perf_counter() - start)
+
+start = time.perf_counter()
+async with aiohttp.ClientSession() as session:
+    await asyncio.gather(*(fetch_json(session, f"/people/{uid}") for uid in range(1, 21)))
+print("async:", time.perf_counter() - start)</pre>
+<p>При сетевой задержке ~200 мс на запрос 20 последовательных вызовов займут ~4 с, а конкурентные с семафором 10 — около 0.4–0.8 с. Выигрыш тем больше, чем выше latency и чем меньше CPU-работы приходится на каждый ответ.</p>
 <h2>Сеть: streams</h2>
 <p>Высокоуровневый API поверх транспортов. Клиент:</p>
 <pre>import asyncio
@@ -197,9 +294,9 @@ book = await sync_to_async(Book.objects.get)(pk=1)</pre>
 <ul><li>Транзакции в async-режиме пока не поддерживаются. Кусок с транзакцией пишут синхронной функцией и вызывают через <code>sync_to_async</code>.</li><li><code>CONN_MAX_AGE</code> в async-режиме отключают, вместо него — пул соединений БД.</li><li>Фоновые задачи не запускают через <code>create_task</code> в обработчике запроса: задача умрёт вместе с loop или потеряется. Для долгой работы — очередь/Celery.</li><li>Для async-тестов — <code>pytest-asyncio</code> и async-клиент.</li></ul>
 <p>Одна задача Django-запроса не должна блокировать loop синхронными вызовами. Если внутри async view появился <code>requests</code>, <code>time.sleep</code> или тяжёлый ORM-запрос без <code>sync_to_async</code>, все остальные запросы в этом worker встанут.</p>
 <h2>Читшит</h2>
-<table><tr><th>Код</th><th>Зачем</th></tr><tr><td><code>asyncio.run(main())</code></td><td>точка входа</td></tr><tr><td><code>await asyncio.sleep(1)</code></td><td>неблокирующая пауза</td></tr><tr><td><code>asyncio.create_task(coro)</code></td><td>запустить конкурентно</td></tr><tr><td><code>async with asyncio.TaskGroup() as tg:</code></td><td>группа задач с общей отменой</td></tr><tr><td><code>await asyncio.gather(*coros)</code></td><td>дождаться пачки</td></tr><tr><td><code>async with asyncio.timeout(10):</code></td><td>таймаут</td></tr><tr><td><code>await asyncio.to_thread(func, ...)</code></td><td>blocking I/O в потоке</td></tr><tr><td><code>asyncio.run(main(), debug=True)</code></td><td>искать медленные callbacks</td></tr><tr><td><code>await asyncio.open_connection(...)</code></td><td>TCP-клиент</td></tr><tr><td><code>await asyncio.start_server(...)</code></td><td>TCP-сервер</td></tr><tr><td><code>async with aiohttp.ClientSession() as s:</code></td><td>HTTP-клиент с пулом соединений</td></tr></table>
+<table><tr><th>Код</th><th>Зачем</th></tr><tr><td><code>asyncio.run(main())</code></td><td>точка входа</td></tr><tr><td><code>await asyncio.sleep(1)</code></td><td>неблокирующая пауза</td></tr><tr><td><code>asyncio.create_task(coro)</code></td><td>запустить конкурентно</td></tr><tr><td><code>async with asyncio.TaskGroup() as tg:</code></td><td>группа задач с общей отменой</td></tr><tr><td><code>await asyncio.gather(*coros)</code></td><td>дождаться пачки</td></tr><tr><td><code>async with asyncio.timeout(10):</code></td><td>таймаут</td></tr><tr><td><code>await asyncio.to_thread(func, ...)</code></td><td>blocking I/O в потоке</td></tr><tr><td><code>asyncio.run(main(), debug=True)</code></td><td>искать медленные callbacks</td></tr><tr><td><code>await asyncio.open_connection(...)</code></td><td>TCP-клиент</td></tr><tr><td><code>await asyncio.start_server(...)</code></td><td>TCP-сервер</td></tr><tr><td><code>async with aiohttp.ClientSession() as s:</code></td><td>HTTP-клиент с пулом соединений</td></tr><tr><td><code>async with semaphore:</code></td><td>ограничить число одновременных операций</td></tr><tr><td><code>itertools.batched(items, n)</code></td><td>разбить поток на пачки (3.12+)</td></tr></table>
 <h2>Частые ошибки</h2>
-<table><tr><th>Симптом</th><th>Причина</th></tr><tr><td><code>coroutine was never awaited</code></td><td>забыл <code>await</code> или <code>asyncio.run</code></td></tr><tr><td><code>This event loop is already running</code></td><td>вложенный <code>asyncio.run</code></td></tr><tr><td><code>Task exception was never retrieved</code></td><td>task не дождались и потеряли ссылку</td></tr><tr><td>всё приложение зависло</td><td>блокирующий вызов внутри корутины</td></tr><tr><td><code>attached to a different loop</code></td><td>объект (lock, session, клиент) создан в другом loop</td></tr><tr><td><code>CancelledError</code> проглочен</td><td>нельзя гасить отмену без повторного raise</td></tr></table>
+<table><tr><th>Симптом</th><th>Причина</th></tr><tr><td><code>coroutine was never awaited</code></td><td>забыл <code>await</code> или <code>asyncio.run</code></td></tr><tr><td><code>This event loop is already running</code></td><td>вложенный <code>asyncio.run</code></td></tr><tr><td><code>Task exception was never retrieved</code></td><td>task не дождались и потеряли ссылку</td></tr><tr><td>всё приложение зависло</td><td>блокирующий вызов внутри корутины</td></tr><tr><td><code>attached to a different loop</code></td><td>объект (lock, session, клиент) создан в другом loop</td></tr><tr><td><code>CancelledError</code> проглочен</td><td>нельзя гасить отмену без повторного raise</td></tr><tr><td>лимит семафора пробит</td><td>семафор стоит только на внешний запрос, вложенные запросы идут мимо</td></tr></table>
 <h2>Полезные ссылки</h2>
 <ul><li>asyncio: https://docs.python.org/3/library/asyncio.html</li><li>Coroutines and tasks: https://docs.python.org/3/library/asyncio-task.html</li><li>Event loop: https://docs.python.org/3/library/asyncio-eventloop.html</li><li>Streams: https://docs.python.org/3/library/asyncio-stream.html</li><li>Developing with asyncio: https://docs.python.org/3/library/asyncio-dev.html</li><li>aiohttp, клиент: https://docs.aiohttp.org/en/stable/client_quickstart.html</li><li>Django и async: https://docs.djangoproject.com/en/stable/topics/async/</li></ul>
 <footer>django-guide · содержимое на русском · источник: docs.djangoproject.com ·
